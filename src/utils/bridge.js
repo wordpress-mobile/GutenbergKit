@@ -204,6 +204,66 @@ export function onNetworkRequest( requestData ) {
 }
 
 /**
+ * Notifies the native host that the post changed, with the whole post as the
+ * editor has it. Sent only when the host set `reportsPostActivity`.
+ *
+ * @param {Object} post The post in the REST API's edit shape: the persisted
+ *                      record with the unsaved edits over it.
+ *
+ * @return {void}
+ */
+export function onPostChanged( post ) {
+	dispatchToBridge( 'onPostChanged', { post } );
+}
+
+/**
+ * Notifies the native host that the editor sent a request for the post. Sent
+ * only when the host set `reportsPostActivity`.
+ *
+ * @param {Object}      request           The request.
+ * @param {string}      request.requestId The editor's ID for the request, given again with its outcome.
+ * @param {string}      request.method    The HTTP method.
+ * @param {string}      request.path      The REST API path with its query.
+ * @param {Object}      request.headers   The headers the editor set. The site credential isn't among them.
+ * @param {string|null} request.body      The body, if it's text.
+ *
+ * @return {void}
+ */
+export function onPostRequestSent( request ) {
+	dispatchToBridge( 'onPostRequestSent', request );
+}
+
+/**
+ * Notifies the native host of the response to a request it was told about
+ * with `onPostRequestSent`, whatever its status.
+ *
+ * @param {Object} response           The response.
+ * @param {string} response.requestId The request's ID.
+ * @param {number} response.status    The HTTP status code.
+ * @param {Object} response.headers   The response headers.
+ * @param {string} response.body      The body.
+ *
+ * @return {void}
+ */
+export function onPostRequestCompleted( response ) {
+	dispatchToBridge( 'onPostRequestCompleted', response );
+}
+
+/**
+ * Notifies the native host that a request it was told about with
+ * `onPostRequestSent` got no response, such as when the device is offline.
+ *
+ * @param {Object} failure           The failure.
+ * @param {string} failure.requestId The request's ID.
+ * @param {string} failure.reason    Why it failed.
+ *
+ * @return {void}
+ */
+export function onPostRequestFailed( failure ) {
+	dispatchToBridge( 'onPostRequestFailed', failure );
+}
+
+/**
  * @typedef GBKitConfig
  *
  * @property {boolean}   [themeStyles]            Controls if theme styles are applied to the editor.
@@ -216,6 +276,7 @@ export function onNetworkRequest( requestData ) {
  * @property {string}    [hideTitle]              Whether to hide the title.
  * @property {Post}      [post]                   The post data.
  * @property {boolean}   [enableNetworkLogging]   Enables logging of all network requests/responses to the native host via onNetworkRequest bridge method.
+ * @property {boolean}   [reportsPostActivity]    The editor saves the post itself, and reports each change to the post and each request for it to the native host.
  * @property {string}    [nativeUploadScheme]     iOS: the URL scheme native media uploads are sent over. Takes precedence over the loopback server.
  * @property {number}    [nativeUploadPort]       Android: port the local HTTP server is listening on. If absent, the native upload override is not activated.
  * @property {string}    [nativeUploadToken]      Per-session token every native upload request must carry: to the upload scheme (iOS) or the local upload server (Android).

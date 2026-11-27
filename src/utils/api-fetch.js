@@ -5,6 +5,7 @@ import { __ } from '@wordpress/i18n';
 import { isWithinAuthorizationScope } from './authorization-scope';
 import { getGBKit, getPostPath, getPostReference } from './bridge';
 import { CALLER_TOKEN_HEADER } from './fetch-relay';
+import { postActivityMiddleware, reportsPostActivity } from './post-activity';
 import { info, warn, error as logError } from './logger';
 import { ensureTrailingSlash, stripTrailingSlash } from './url';
 
@@ -60,6 +61,9 @@ export function configureApiFetch() {
 	apiFetch.use( apiPathModifierMiddleware );
 	apiFetch.use( tokenAuthMiddleware );
 	apiFetch.use( blockPostWritesMiddleware );
+	// Runs before `blockPostWritesMiddleware`, and sees the post's requests
+	// before authentication is added.
+	apiFetch.use( postActivityMiddleware );
 	// `apiFetch.use` unshifts, so the last registration runs first. Core's media
 	// upload middleware is registered after the native one so that it runs
 	// before it, wrapping it: the native middleware handles an upload without
@@ -273,7 +277,8 @@ function isForSite( options ) {
  * The host app saves the post, so a save from the editor, e.g. a plugin calling
  * `savePost()`, would race the host's. Rejecting it, rather than resolving an
  * empty response, keeps core from treating the post as saved and clearing its
- * edits.
+ * edits. A host that sets `reportsPostActivity` lets the editor save the post,
+ * so nothing is rejected.
  *
  * @type {APIFetchMiddleware}
  *
@@ -282,7 +287,11 @@ function isForSite( options ) {
 function blockPostWritesMiddleware( options, next ) {
 	const method = ( options.method ?? 'GET' ).toUpperCase();
 
-	if ( SAFE_METHODS.includes( method ) || ! isPostPath( options.path ) ) {
+	if (
+		reportsPostActivity() ||
+		SAFE_METHODS.includes( method ) ||
+		! isPostPath( options.path )
+	) {
 		return next( options );
 	}
 

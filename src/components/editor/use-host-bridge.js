@@ -11,7 +11,8 @@ window.editor = window.editor || {};
 
 export function useHostBridge( post, editorRef, markBridgeReady ) {
 	const { editEntityRecord } = useDispatch( coreStore );
-	const { undo, redo, switchEditorMode } = useDispatch( editorStore );
+	const { undo, redo, switchEditorMode, savePost } =
+		useDispatch( editorStore );
 	const { getEditedPostAttribute, getEditedPostContent } =
 		useSelect( editorStore );
 	const { updateBlock, selectionChange } = useDispatch( blockEditorStore );
@@ -57,6 +58,13 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 			const { content } =
 				window.editor.getTitleAndContent( completeComposition );
 			return content;
+		};
+
+		// Runs Gutenberg's save, as the editor's own save button would. The
+		// request it sends goes to the server only when the host set
+		// `reportsPostActivity`; otherwise the editor rejects it.
+		window.editor.savePost = async () => {
+			await savePost();
 		};
 
 		window.editor.getTitleAndContent = ( completeComposition = false ) => {
@@ -188,6 +196,7 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 			delete window.editor.setTitle;
 			delete window.editor.getContent;
 			delete window.editor.getTitleAndContent;
+			delete window.editor.savePost;
 			delete window.editor.undo;
 			delete window.editor.redo;
 			delete window.editor.switchEditorMode;
@@ -202,6 +211,7 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 		getEditedPostAttribute,
 		getEditedPostContent,
 		redo,
+		savePost,
 		switchEditorMode,
 		undo,
 		getSelectedBlockClientId,
