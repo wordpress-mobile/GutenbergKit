@@ -32,16 +32,24 @@ struct EditorView: View {
     private let dependencies: EditorDependencies?
     private let apiClient: WordPressAPI?
     private let enableNativeMediaUpload: Bool
+    private let postEditorSession: PostEditorSession?
 
     @State private var viewModel = EditorViewModel()
 
     @Environment(\.dismiss) var dismiss
 
-    init(configuration: EditorConfiguration, dependencies: EditorDependencies? = nil, apiClient: WordPressAPI? = nil, enableNativeMediaUpload: Bool = true) {
+    init(
+        configuration: EditorConfiguration,
+        dependencies: EditorDependencies? = nil,
+        apiClient: WordPressAPI? = nil,
+        enableNativeMediaUpload: Bool = true,
+        postEditorSession: PostEditorSession? = nil
+    ) {
         self.configuration = configuration
         self.dependencies = dependencies
         self.apiClient = apiClient
         self.enableNativeMediaUpload = enableNativeMediaUpload
+        self.postEditorSession = postEditorSession
     }
 
     var body: some View {
@@ -50,9 +58,18 @@ struct EditorView: View {
             dependencies: dependencies,
             apiClient: apiClient,
             enableNativeMediaUpload: enableNativeMediaUpload,
+            postEditorSession: postEditorSession,
             viewModel: viewModel
         )
             .toolbar { toolbar }
+            .onDisappear {
+                // Closing the editor ends its session normally.
+                do {
+                    try postEditorSession?.end()
+                } catch {
+                    print("Failed to end the editor session: \(error)")
+                }
+            }
     }
 
     @ToolbarContentBuilder
@@ -131,6 +148,7 @@ private struct _EditorView: UIViewControllerRepresentable {
     private let dependencies: EditorDependencies?
     private let apiClient: WordPressAPI?
     private let enableNativeMediaUpload: Bool
+    private let postEditorSession: PostEditorSession?
     private let viewModel: EditorViewModel
 
     init(
@@ -138,24 +156,28 @@ private struct _EditorView: UIViewControllerRepresentable {
         dependencies: EditorDependencies? = nil,
         apiClient: WordPressAPI? = nil,
         enableNativeMediaUpload: Bool = true,
+        postEditorSession: PostEditorSession? = nil,
         viewModel: EditorViewModel
     ) {
         self.configuration = configuration
         self.dependencies = dependencies
         self.apiClient = apiClient
         self.enableNativeMediaUpload = enableNativeMediaUpload
+        self.postEditorSession = postEditorSession
         self.viewModel = viewModel
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(viewModel: viewModel)
+        Coordinator(viewModel: viewModel, sessionReporter: postEditorSession.map { SessionReporter(session: $0) })
     }
 
     func makeUIViewController(context: Context) -> EditorViewController {
         let viewController = EditorViewController(
             configuration: configuration,
             dependencies: dependencies,
-            mediaProcessor: enableNativeMediaUpload ? context.coordinator : nil
+            mediaProcessor: enableNativeMediaUpload ? context.coordinator : nil,
+            // The editor saves the post itself and reports what it does to the session.
+            postActivityDelegate: context.coordinator.sessionReporter
         )
         viewController.delegate = context.coordinator
         viewController.webView.isInspectable = true
@@ -170,9 +192,19 @@ private struct _EditorView: UIViewControllerRepresentable {
         }
 
         viewModel.hasPostID = configuration.postID != nil
+        viewModel.savesThroughEditor = postEditorSession != nil
 
         viewModel.saveHandler = { [weak viewController, weak viewModel] in
             guard let viewController, let viewModel else { return nil }
+            if postEditorSession != nil {
+                // The editor sends the save itself; the session records it from the reports.
+                do {
+                    try await viewController.savePost()
+                } catch {
+                    print("The editor's save failed: \(error)")
+                }
+                return nil
+            }
             return await persistPost(viewController: viewController, viewModel: viewModel)
         }
 
@@ -219,8 +251,11 @@ private struct _EditorView: UIViewControllerRepresentable {
     @MainActor
     class Coordinator: NSObject, EditorViewControllerDelegate, MediaProcessor {
         let viewModel: EditorViewModel
+        /// Held here, since the editor holds its post activity delegate weakly.
+        let sessionReporter: SessionReporter?
 
-        init(viewModel: EditorViewModel) {
+        init(viewModel: EditorViewModel, sessionReporter: SessionReporter?) {
+            self.sessionReporter = sessionReporter
             self.viewModel = viewModel
         }
 
@@ -417,6 +452,8 @@ private final class EditorViewModel {
     var isSavingLocked = false
 
     var hasPostID = false
+    /// Whether the post is open in a wordpress-rs editor session; the editor then saves it.
+    var savesThroughEditor = false
 
     /// The newest content read from the editor, held in memory as a host app's autosave would.
     var latestContent: PostContent?
@@ -428,7 +465,10 @@ private final class EditorViewModel {
     }
 
     var canSave: Bool {
-        isEditorReady && !isSaving && !isSavingLocked && hasPostID && hasChanges
+        if savesThroughEditor {
+            return isEditorReady && !isSaving && !isSavingLocked && hasPostID
+        }
+        return isEditorReady && !isSaving && !isSavingLocked && hasPostID && hasChanges
     }
 
     enum Action {

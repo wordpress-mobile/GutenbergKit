@@ -79,6 +79,11 @@ struct PostsListView: View {
     }
 
     private func openPost(_ post: AnyPostWithEditContext) {
+        if let postEditing = viewModel.postEditing {
+            Task { await openPost(post.id, through: postEditing) }
+            return
+        }
+
         let configuration = viewModel.editorConfiguration.toBuilder()
             .setPostType(viewModel.postTypeDetails)
             .setPostID(Int(post.id))
@@ -94,6 +99,36 @@ struct PostsListView: View {
 
         navigation.present(editor)
     }
+
+    /// Opens a post in a wordpress-rs editor session. The editor starts from the post's working
+    /// copy, which can hold changes the server doesn't have, and the session records what the
+    /// editor does from then on.
+    @MainActor
+    private func openPost(_ postID: Int64, through postEditing: PostEditing) async {
+        do {
+            let session = try await postEditing.service.openPost(
+                postId: postID,
+                editorIdentity: PostEditing.editorIdentity(authHeader: viewModel.editorConfiguration.authHeader)
+            )
+            let editorPost = try session.editorPost()
+            let fields = try JSONSerialization.jsonObject(with: editorPost.post) as? [String: Any] ?? [:]
+            let configuration = viewModel.editorConfiguration.toBuilder()
+                .setPostType(viewModel.postTypeDetails)
+                .setPostID(Int(postID))
+                .setTitle(fields["title"] as? String ?? "")
+                .setContent(fields["content"] as? String ?? "")
+                .build()
+
+            navigation.present(RunnableEditor(
+                configuration: configuration,
+                dependencies: viewModel.editorDependencies,
+                apiClient: viewModel.client,
+                postEditorSession: session
+            ))
+        } catch {
+            viewModel.error = error
+        }
+    }
 }
 
 @Observable
@@ -106,12 +141,25 @@ class PostsListViewModel {
     let postTypeDetails: PostTypeDetails
     let editorConfiguration: EditorConfiguration
     let editorDependencies: EditorDependencies?
+    /// Where posts of the `post` type are opened, or `nil` for other types, which save the way
+    /// they did before editor sessions.
+    let postEditing: PostEditing?
 
     init(client: WordPressAPI, postTypeDetails: PostTypeDetails, editorConfiguration: EditorConfiguration, editorDependencies: EditorDependencies?) {
         self.client = client
         self.postTypeDetails = postTypeDetails
         self.editorConfiguration = editorConfiguration
         self.editorDependencies = editorDependencies
+        if postTypeDetails.postType == "post" {
+            do {
+                self.postEditing = try PostEditing(client: client, siteURL: editorConfiguration.siteURL)
+            } catch {
+                print("wordpress-rs editor sessions are unavailable: \(error)")
+                self.postEditing = nil
+            }
+        } else {
+            self.postEditing = nil
+        }
     }
 
     @MainActor
