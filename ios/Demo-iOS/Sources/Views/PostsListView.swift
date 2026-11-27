@@ -108,7 +108,8 @@ struct PostsListView: View {
         do {
             let session = try await postEditing.service.openPost(
                 postId: postID,
-                editorIdentity: PostEditing.editorIdentity(authHeader: viewModel.editorConfiguration.authHeader)
+                editorName: PostEditing.editorName,
+                identity: PostEditing.editorIdentity(authHeader: viewModel.editorConfiguration.authHeader)
             )
             let editorPost = try session.editorPost()
             let fields = try JSONSerialization.jsonObject(with: editorPost.post) as? [String: Any] ?? [:]

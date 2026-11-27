@@ -26,12 +26,25 @@ final class PostEditing: Sendable {
         let store = try WpLocalContentStore(path: directory.appending(path: "local-content.sqlite").path)
         _ = try store.performMigrations()
 
+        let localContent = LocalContentService(store: store, client: Self.sessionClient)
+        // Every session an earlier run left open stopped unexpectedly. The demo only logs them.
+        for session in try localContent.recordAbandonedSessions() {
+            Logger(subsystem: "GutenbergKitDemo", category: "PostEditing")
+                .info("Found an abandoned editing session \(session.id) of working copy \(session.workingCopyId)")
+        }
+
         self.service = PostEditorService(
             wpService: try client.createService(cache: cache),
-            localContent: LocalContentService(store: store),
+            localContent: localContent,
             site: SiteIdentity(url: try ParsedUrl.parse(input: siteURL.absoluteString), wordpressComSiteId: nil)
         )
     }
+
+    /// The name the demo's sessions are recorded under.
+    static let sessionClient = "gutenbergkit-demo"
+
+    /// The name the editor's sessions are recorded under.
+    static let editorName = "GutenbergKit"
 
     /// Who the editor makes its requests as, without the credential: a SHA-256 hash of the
     /// authentication header the editor is configured with.
@@ -61,7 +74,7 @@ final class SessionReporter: EditorPostActivityDelegate {
     }
 
     func editor(_ viewController: EditorViewController, didSendPostRequest request: EditorPostRequest) {
-        let report = EditorRequest(
+        let report = SessionRequest(
             requestId: request.requestID,
             method: request.method,
             path: request.path,
@@ -72,7 +85,7 @@ final class SessionReporter: EditorPostActivityDelegate {
     }
 
     func editor(_ viewController: EditorViewController, didReceivePostResponse response: EditorPostResponse) {
-        let report = EditorResponse(
+        let report = SessionResponse(
             statusCode: UInt32(response.status),
             headers: response.headers,
             body: Data(response.body.utf8)
