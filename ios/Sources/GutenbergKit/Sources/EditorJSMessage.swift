@@ -55,6 +55,19 @@ struct EditorJSMessage {
         case log
         /// A network request was made
         case onNetworkRequest
+        /// The post changed, with the whole post. Only with a post activity delegate.
+        case onPostChanged
+        /// The editor sent a request for the post.
+        case onPostRequestSent
+        /// A request for the post got a response.
+        case onPostRequestCompleted
+        /// A request for the post got no response.
+        case onPostRequestFailed
+    }
+
+    struct PostRequestFailedBody: Decodable {
+        let requestId: String
+        let reason: String
     }
 
     struct DidUpdateBlocksBody: Decodable {

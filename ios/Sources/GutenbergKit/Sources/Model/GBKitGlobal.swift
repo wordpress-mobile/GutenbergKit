@@ -85,6 +85,10 @@ public struct GBKitGlobal: Sendable, Codable {
     /// Whether to log network requests in the JavaScript console.
     let enableNetworkLogging: Bool
 
+    /// Whether the editor saves the post itself and reports its changes and requests
+    /// to the host's ``EditorPostActivityDelegate``.
+    let reportsPostActivity: Bool
+
     /// The URL scheme the editor's page sends media uploads to native code over, or
     /// `nil` when native code can't take them and the page sends them itself, through
     /// the REST relay.
@@ -134,13 +138,15 @@ public struct GBKitGlobal: Sendable, Codable {
     ///     request to the host's ``EditorHTTPClientDelegate``.
     ///   - schemeCallerToken: The token the page sends to the upload scheme and the
     ///     REST relay, given to the page with each of them.
+    ///   - reportsPostActivity: Whether the host has an ``EditorPostActivityDelegate``.
     public init(
         configuration: EditorConfiguration,
         dependencies: EditorDependencies,
         nativeUploadScheme: String? = nil,
         restRelayEndpoint: String? = nil,
         restRelayReportsRequests: Bool = false,
-        schemeCallerToken: String? = nil
+        schemeCallerToken: String? = nil,
+        reportsPostActivity: Bool = false
     ) throws {
         self.siteURL = configuration.isOfflineModeEnabled ? nil : configuration.siteURL
         self.siteApiRoot = configuration.isOfflineModeEnabled ? nil : configuration.siteApiRoot
@@ -164,6 +170,7 @@ public struct GBKitGlobal: Sendable, Codable {
         )
         self.logLevel = configuration.logLevel.rawValue
         self.enableNetworkLogging = configuration.enableNetworkLogging
+        self.reportsPostActivity = reportsPostActivity
         self.nativeUploadScheme = nativeUploadScheme
         self.nativeUploadToken = nativeUploadScheme == nil ? nil : schemeCallerToken
         self.restRelay = configuration.isOfflineModeEnabled ? nil : restRelayEndpoint.map {

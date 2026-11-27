@@ -179,6 +179,12 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
     /// moves to the uploader.
     public private(set) var mediaUploader: (any MediaUploader)?
 
+    /// Receives the post's changes and requests. Set only through `init`, since the
+    /// page learns at load whether to report them.
+    public private(set) weak var postActivityDelegate: (any EditorPostActivityDelegate)?
+    /// Whether the page was told to report the post's activity.
+    private let reportsPostActivity: Bool
+
     // MARK: - Private Properties (Services)
     private let editorService: EditorService
     private let httpClient: any EditorHTTPClientProtocol
@@ -263,6 +269,8 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
     ///     lifetime rules, including what a value-type conformer does differently.
     ///   - mediaUploader: Takes over media upload on the host's own stack. Same ownership
     ///     rules as `mediaProcessor`.
+    ///   - postActivityDelegate: Receives the post's changes and requests; with one, the
+    ///     editor saves the post itself. Held weakly.
     ///   - httpClient: Replaces the client used for editor and media requests.
     ///   - isWarmupMode: Loads the editor shell without dependencies, to warm WebKit.
     public init(
@@ -271,6 +279,7 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
         mediaPicker: MediaPickerController? = nil,
         mediaProcessor: (any MediaProcessor)? = nil,
         mediaUploader: (any MediaUploader)? = nil,
+        postActivityDelegate: (any EditorPostActivityDelegate)? = nil,
         httpClient: EditorHTTPClient? = nil,
         isWarmupMode: Bool = false
     ) {
@@ -297,6 +306,8 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
         self.mediaPicker = mediaPicker
         self.mediaProcessor = mediaProcessor
         self.mediaUploader = mediaUploader
+        self.postActivityDelegate = postActivityDelegate
+        self.reportsPostActivity = postActivityDelegate != nil
         self.controller = GutenbergEditorController(configuration: configuration)
 
         // The `allowFileAccessFromFileURLs` allows the web view to access the
@@ -560,7 +571,8 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
             nativeUploadScheme: mediaUploadSchemeHandler.isEnabled ? MediaUploadSchemeHandler.scheme : nil,
             restRelayEndpoint: RestRelaySchemeHandler.endpoint,
             restRelayReportsRequests: relayObserver != nil,
-            schemeCallerToken: schemeCallerToken.value
+            schemeCallerToken: schemeCallerToken.value,
+            reportsPostActivity: reportsPostActivity
         )
         return WKUserScript(
             source: Self.configurationScript(gbkitGlobal: try gbkitGlobal.toString()),
@@ -655,6 +667,21 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
     }
 
     /// Returns the current editor title and content.
+    /// Runs Gutenberg's save, as the editor's own save button would, and returns once it
+    /// finishes. The editor sends the post to the server only with a
+    /// ``postActivityDelegate``; without one, it rejects the request.
+    public func savePost() async throws {
+        guard isReady else {
+            throw URLError(.cannotConnectToHost)
+        }
+        _ = try await webView.callAsyncJavaScript(
+            "await editor.savePost();",
+            arguments: [:],
+            in: nil,
+            contentWorld: .page
+        )
+    }
+
     public func getTitleAndContent() async throws -> EditorTitleAndContent {
         guard isReady else { throw EditorNotReadyError() }
         let result = try await webView.evaluateJavaScript("editor.getTitleAndContent();")
@@ -1029,6 +1056,23 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
                     return
                 }
                 delegate?.editor(self, didLogNetworkRequest: networkRequest)
+            case .onPostChanged:
+                guard let body = message.body as? [String: Any],
+                      let post = body["post"],
+                      JSONSerialization.isValidJSONObject(post) else {
+                    return
+                }
+                let data = try JSONSerialization.data(withJSONObject: post)
+                postActivityDelegate?.editor(self, didChangePost: data)
+            case .onPostRequestSent:
+                let request = try message.decode(EditorPostRequest.self)
+                postActivityDelegate?.editor(self, didSendPostRequest: request)
+            case .onPostRequestCompleted:
+                let response = try message.decode(EditorPostResponse.self)
+                postActivityDelegate?.editor(self, didReceivePostResponse: response)
+            case .onPostRequestFailed:
+                let failure = try message.decode(EditorJSMessage.PostRequestFailedBody.self)
+                postActivityDelegate?.editor(self, postRequest: failure.requestId, didFailWithReason: failure.reason)
             }
         } catch {
             // Drop the message rather than terminate: one bad message shouldn't take down the app.
