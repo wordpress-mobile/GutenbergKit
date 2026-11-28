@@ -99,7 +99,7 @@
 		"@wordpress/widgets": "^5.0.0",
 		"@wordpress/wordcount": "^5.0.0",
 		"clsx": "^2.1.1",
-		"jquery": "^3.7.1",
+		"jquery": "^3.8.0",
 		"lodash": "^4.18.1",
 		"moment": "^2.31.0",
 		"react": "^18.3.1",
