@@ -43,8 +43,8 @@ final class PostEditing: Sendable {
     /// The name the demo's sessions are recorded under.
     static let sessionClient = "gutenbergkit-demo"
 
-    /// The name the editor's sessions are recorded under.
-    static let editorName = "GutenbergKit"
+    /// The editor the demo's sessions are recorded as.
+    static let editor = EditorName.gutenbergKit
 
     /// Who the editor makes its requests as, without the credential: a SHA-256 hash of the
     /// authentication header the editor is configured with.

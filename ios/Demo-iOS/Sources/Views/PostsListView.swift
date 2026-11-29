@@ -108,7 +108,7 @@ struct PostsListView: View {
         do {
             let session = try await postEditing.service.openPost(
                 postId: postID,
-                editorName: PostEditing.editorName,
+                editor: PostEditing.editor,
                 identity: PostEditing.editorIdentity(authHeader: viewModel.editorConfiguration.authHeader)
             )
             let editorPost = try session.editorPost()
