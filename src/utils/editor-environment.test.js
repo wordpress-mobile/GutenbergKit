@@ -87,6 +87,7 @@ describe( 'setUpEditorEnvironment', () => {
 
 	it( 'executes initialization sequence in correct order', async () => {
 		const callOrder = [];
+		getGBKit.mockReturnValue( { plugins: true } );
 
 		awaitGBKitGlobal.mockImplementation( () => {
 			callOrder.push( 'awaitGBKitGlobal' );
@@ -302,6 +303,25 @@ describe( 'setUpEditorEnvironment', () => {
 
 		expect( configureAjax ).toHaveBeenCalledTimes( 1 );
 		expect( initializeVideoPressAjaxBridge ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'skips the VideoPress placeholder when plugins are disabled', async () => {
+		getGBKit.mockReturnValue( { plugins: false } );
+
+		await setUpEditorEnvironment();
+
+		expect( initializeVideoPressUnsupportedBlock ).not.toHaveBeenCalled();
+	} );
+
+	it( 'installs the VideoPress placeholder when plugin loading fails', async () => {
+		getGBKit.mockReturnValue( { plugins: true } );
+		loadEditorAssets.mockRejectedValue( new Error( 'Network error' ) );
+
+		await setUpEditorEnvironment();
+
+		expect( initializeVideoPressUnsupportedBlock ).toHaveBeenCalledTimes(
+			1
+		);
 	} );
 
 	it( 'returns a promise that resolves when initialization completes', async () => {

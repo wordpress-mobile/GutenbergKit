@@ -177,12 +177,15 @@ async function initializeEditor( pluginLoadResult = {} ) {
 		// any `core/video` blocks extended to rely upon VideoPress upload services.
 		initializeVideoPressAjaxBridge();
 
-		// Lazy-loaded, like the editor, so its components see the configured
-		// locale and globals. Must run before the editor renders.
-		const { initializeVideoPressUnsupportedBlock } = await import(
-			'./videopress-unsupported'
-		);
-		initializeVideoPressUnsupportedBlock();
+		// Jetpack's conversion can only exist when plugins load, so skip the
+		// chunk otherwise. Lazy-loaded, like the editor, so its components see
+		// the configured locale and globals. Must run before the editor renders.
+		if ( getGBKit().plugins ) {
+			const { initializeVideoPressUnsupportedBlock } = await import(
+				'./videopress-unsupported'
+			);
+			initializeVideoPressUnsupportedBlock();
+		}
 	}
 
 	await _initializeEditor( {
