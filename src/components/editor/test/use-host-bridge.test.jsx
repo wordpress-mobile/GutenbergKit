@@ -352,9 +352,57 @@ describe( 'useHostBridge', () => {
 			useHostBridge( defaultPost, editorRef, markBridgeReady )
 		);
 
-		// The default mock replaces the edit, as undo does, but the markup
-		// matches the baseline.
+		// The default mock reports an edit, but the markup matches the baseline.
 		expect( window.editor.getTitleAndContent().changed ).toBe( false );
+	} );
+
+	it( 'getTitleAndContent reports typing that continues after a read', () => {
+		parse.mockImplementationOnce( ( value ) => value );
+		serialize.mockImplementationOnce( ( blocks ) => blocks );
+		mockGetEntityRecordEdits.mockReturnValue( {} );
+		mockGetEditedPostAttribute.mockReturnValue( '' );
+		mockGetEditedPostContent.mockReturnValueOnce( 'Hello' );
+
+		renderHook( () =>
+			useHostBridge( defaultPost, editorRef, markBridgeReady )
+		);
+
+		// Core keeps one edit for a run of typing in the same field.
+		mockGetEntityRecordEdits.mockReturnValue( { content: () => {} } );
+		mockGetEditedPostContent.mockReturnValue( 'Hello wo' );
+		expect( window.editor.getTitleAndContent().changed ).toBe( true );
+
+		mockGetEditedPostContent.mockReturnValue( 'Hello world' );
+		expect( window.editor.getTitleAndContent() ).toEqual( {
+			title: '',
+			content: 'Hello world',
+			changed: true,
+		} );
+	} );
+
+	it( 'getTitleAndContent reports undoing to the opened content after a read', () => {
+		parse.mockImplementationOnce( () => 'Migrated' );
+		serialize.mockImplementationOnce( ( blocks ) => blocks );
+		mockGetEntityRecordEdits.mockReturnValue( {} );
+		mockGetEditedPostAttribute.mockReturnValue( '' );
+		mockGetEditedPostContent.mockReturnValueOnce( 'Stored' );
+
+		renderHook( () =>
+			useHostBridge( defaultPost, editorRef, markBridgeReady )
+		);
+
+		mockGetEntityRecordEdits.mockReturnValue( { content: () => {} } );
+		mockGetEditedPostContent.mockReturnValue( 'Edited' );
+		expect( window.editor.getTitleAndContent().changed ).toBe( true );
+
+		// Undo removes the edit, so the host must get the opened content back.
+		mockGetEntityRecordEdits.mockReturnValue( {} );
+		mockGetEditedPostContent.mockReturnValue( 'Stored' );
+		expect( window.editor.getTitleAndContent() ).toEqual( {
+			title: '',
+			content: 'Stored',
+			changed: true,
+		} );
 	} );
 
 	it( "getTitleAndContent starts from the host's content when the editor has none", () => {

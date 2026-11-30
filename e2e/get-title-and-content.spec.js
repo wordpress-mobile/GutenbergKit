@@ -136,6 +136,96 @@ test.describe( 'getTitleAndContent', () => {
 		expect( edited.changed ).toBe( true );
 	} );
 
+	test( 'reports typing that continues after a read', async ( { page } ) => {
+		const editor = new EditorPage( page );
+		await editor.setup( {
+			post: {
+				id: 1,
+				type: 'post',
+				status: 'draft',
+				title: '',
+				content:
+					'<!-- wp:paragraph -->\n<p>Hello</p>\n<!-- /wp:paragraph -->',
+			},
+		} );
+		const isSameContentEdit = () =>
+			page.evaluate( () => {
+				const edit = window.wp.data
+					.select( 'core' )
+					.getEntityRecordEdits( 'postType', 'post', 1 )?.content;
+				const same = edit === window.__lastContentEdit;
+				window.__lastContentEdit = edit;
+				return same;
+			} );
+
+		await page
+			.getByRole( 'document', { name: /Block: Paragraph/ } )
+			.click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( ' wo' );
+		await isSameContentEdit();
+		const first = await editor.getTitleAndContent();
+		await page.keyboard.type( 'rld' );
+		const second = await editor.getTitleAndContent();
+
+		// Core keeps one edit for a run of typing in the same field.
+		expect( await isSameContentEdit() ).toBe( true );
+		expect( first.changed ).toBe( true );
+		expect( second.content ).toContain( 'Hello world' );
+		expect( second.changed ).toBe( true );
+	} );
+
+	test( 'reports undoing to the opened content after a read', async ( {
+		page,
+	} ) => {
+		const editor = new EditorPage( page );
+		await editor.setup( {
+			post: {
+				id: 1,
+				type: 'post',
+				status: 'draft',
+				title: '',
+				content: MIGRATED_CONTENT,
+			},
+		} );
+
+		await page.getByText( 'Centered paragraph' ).click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( 'x' );
+		const edited = await editor.getTitleAndContent();
+		await page.evaluate( () => window.editor.undo() );
+		const undone = await editor.getTitleAndContent();
+
+		// The host holds the edit, so it must get the opened content back.
+		expect( edited.changed ).toBe( true );
+		expect( undone.content ).toBe( MIGRATED_CONTENT );
+		expect( undone.changed ).toBe( true );
+	} );
+
+	test( 'reports no change for undoing to the opened content without a read', async ( {
+		page,
+	} ) => {
+		const editor = new EditorPage( page );
+		await editor.setup( {
+			post: {
+				id: 1,
+				type: 'post',
+				status: 'draft',
+				title: '',
+				content: MIGRATED_CONTENT,
+			},
+		} );
+
+		await page.getByText( 'Centered paragraph' ).click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( 'x' );
+		await page.evaluate( () => window.editor.undo() );
+		const result = await editor.getTitleAndContent();
+
+		expect( result.content ).toBe( MIGRATED_CONTENT );
+		expect( result.changed ).toBe( false );
+	} );
+
 	test( 'returns plain strings after editing the title', async ( {
 		page,
 	} ) => {
