@@ -1,5 +1,5 @@
 diff --git a/node_modules/@wordpress/editor/package.json b/node_modules/@wordpress/editor/package.json
-index ec56dc6..c35f291 100644
+index c251e07..e0d109b 100644
 --- a/node_modules/@wordpress/editor/package.json
 +++ b/node_modules/@wordpress/editor/package.json
 @@ -36,7 +36,8 @@

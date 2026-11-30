@@ -62,7 +62,7 @@ index ce655db..c03f2dd 100644
  	});
  };
 diff --git a/node_modules/@wordpress/block-editor/package.json b/node_modules/@wordpress/block-editor/package.json
-index f535d30..0d50b9a 100644
+index 7535ed8..fcb346d 100644
 --- a/node_modules/@wordpress/block-editor/package.json
 +++ b/node_modules/@wordpress/block-editor/package.json
 @@ -38,7 +38,9 @@

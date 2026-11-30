@@ -11,7 +11,7 @@ index 89de06d..01ece34 100644
  		content: __("Code is Poetry"),
  		level: 2,
 diff --git a/node_modules/@wordpress/block-library/build-module/image/image.mjs b/node_modules/@wordpress/block-library/build-module/image/image.mjs
-index 8b1442e..780de0e 100644
+index 1d4818c..0d2d201 100644
 --- a/node_modules/@wordpress/block-library/build-module/image/image.mjs
 +++ b/node_modules/@wordpress/block-library/build-module/image/image.mjs
 @@ -190,7 +190,7 @@ function Image({ temporaryURL, isSideloading, attributes, setAttributes, isSingl
