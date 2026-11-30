@@ -79,17 +79,14 @@ test.describe( 'getTitleAndContent', () => {
 		await page.keyboard.type( 'x' );
 		await page.keyboard.press( 'Backspace' );
 
-		const contentEdit = await page.evaluate(
-			() =>
-				typeof window.wp.data
-					.select( 'core' )
-					.getEntityRecordEdits( 'postType', 'post', 1 )?.content
+		const isDirty = await page.evaluate( () =>
+			window.wp.data.select( 'core/editor' ).isEditedPostDirty()
 		);
 		const result = await editor.getTitleAndContent();
 
 		// The edits are real and the content is now the migrated markup, so
 		// only a serialized baseline recognizes it as unchanged.
-		expect( contentEdit ).toBe( 'function' );
+		expect( isDirty ).toBe( true );
 		expect( result.content ).not.toBe( MIGRATED_CONTENT );
 		expect( result.changed ).toBe( false );
 	} );
@@ -169,7 +166,10 @@ test.describe( 'getTitleAndContent', () => {
 		const second = await editor.getTitleAndContent();
 
 		// Core keeps one edit for a run of typing in the same field.
-		expect( await isSameContentEdit() ).toBe( true );
+		expect(
+			await isSameContentEdit(),
+			'Precondition: core no longer keeps one edit for a run of typing, so revisit this test rather than the bridge'
+		).toBe( true );
 		expect( first.changed ).toBe( true );
 		expect( second.content ).toContain( 'Hello world' );
 		expect( second.changed ).toBe( true );
