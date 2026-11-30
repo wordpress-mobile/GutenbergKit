@@ -11,6 +11,7 @@ window.editor = window.editor || {};
 
 export function useHostBridge( post, editorRef, markBridgeReady ) {
 	const { editEntityRecord } = useDispatch( coreStore );
+	const { getEntityRecordEdits } = useSelect( coreStore );
 	const { undo, redo, switchEditorMode } = useDispatch( editorStore );
 	const { getEditedPostAttribute, getEditedPostContent } =
 		useSelect( editorStore );
@@ -41,6 +42,20 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 		);
 	}
 
+	// Core replaces the `content` edit for every persistent change and never
+	// for non-persistent ones, nor for blocks it migrates while parsing. Content
+	// that differs from the baseline without a new edit isn't a user change.
+	const getContentEdit = useCallback(
+		() =>
+			getEntityRecordEdits( 'postType', post.type, post.id )?.content ??
+			null,
+		[ getEntityRecordEdits, post.type, post.id ]
+	);
+	const contentEditRef = useRef( undefined );
+	if ( contentEditRef.current === undefined ) {
+		contentEditRef.current = getContentEdit();
+	}
+
 	useEffect( () => {
 		window.editor.setContent = ( content ) => {
 			editContent( { content: decodeURIComponent( content ) } );
@@ -68,13 +83,16 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 				getEditedPostAttribute( 'title' )
 			);
 			const content = normalizeAttribute( getEditedPostContent() );
-			const changed =
-				title !== postTitleRef.current ||
+			const contentEdit = getContentEdit();
+			const contentChanged =
+				contentEdit !== contentEditRef.current &&
 				content !== postContentRef.current;
+			const changed = title !== postTitleRef.current || contentChanged;
 
 			if ( changed ) {
 				postTitleRef.current = title;
 				postContentRef.current = content;
+				contentEditRef.current = contentEdit;
 			}
 
 			return { title, content, changed };
@@ -201,6 +219,7 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 		markBridgeReady,
 		getEditedPostAttribute,
 		getEditedPostContent,
+		getContentEdit,
 		redo,
 		switchEditorMode,
 		undo,

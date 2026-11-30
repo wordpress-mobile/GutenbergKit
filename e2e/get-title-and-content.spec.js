@@ -28,6 +28,73 @@ test.describe( 'getTitleAndContent', () => {
 		expect( result.changed ).toBe( false );
 	} );
 
+	test( 'reports no change for untouched blocks migrated on parse', async ( {
+		page,
+	} ) => {
+		// Core migrates these legacy alignment attributes when parsing, so the
+		// serialized blocks differ from the stored markup.
+		const content = [
+			'<!-- wp:heading {"textAlign":"center"} -->',
+			'<h2 class="wp-block-heading has-text-align-center">Centered heading</h2>',
+			'<!-- /wp:heading -->',
+			'',
+			'<!-- wp:paragraph {"align":"center"} -->',
+			'<p class="has-text-align-center">Centered paragraph</p>',
+			'<!-- /wp:paragraph -->',
+		].join( '\n' );
+		const editor = new EditorPage( page );
+		await editor.setup( {
+			post: { id: 1, type: 'post', status: 'draft', title: '', content },
+		} );
+
+		const result = await editor.getTitleAndContent();
+
+		expect( result.content ).toBe( content );
+		expect( result.changed ).toBe( false );
+	} );
+
+	test( 'reports no change for non-persistent block updates', async ( {
+		page,
+	} ) => {
+		const editor = new EditorPage( page );
+		await editor.setup( {
+			post: {
+				id: 1,
+				type: 'post',
+				status: 'draft',
+				title: '',
+				content:
+					'<!-- wp:paragraph -->\n<p>Hello</p>\n<!-- /wp:paragraph -->',
+			},
+		} );
+
+		// Mirrors blocks that cache derived attributes on mount.
+		await page.evaluate( () => {
+			const blockEditor = window.wp.data.dispatch( 'core/block-editor' );
+			const [ clientId ] = window.wp.data
+				.select( 'core/block-editor' )
+				.getBlockOrder();
+			blockEditor.__unstableMarkNextChangeAsNotPersistent();
+			blockEditor.updateBlockAttributes( clientId, {
+				className: 'is-cached',
+			} );
+		} );
+
+		const untouched = await editor.getTitleAndContent();
+		expect( untouched.content ).toContain( 'is-cached' );
+		expect( untouched.changed ).toBe( false );
+
+		await page
+			.getByRole( 'document', { name: /Block: Paragraph/ } )
+			.click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( ' world' );
+
+		const edited = await editor.getTitleAndContent();
+		expect( edited.content ).toContain( 'Hello world' );
+		expect( edited.changed ).toBe( true );
+	} );
+
 	test( 'returns plain strings after editing the title', async ( {
 		page,
 	} ) => {
