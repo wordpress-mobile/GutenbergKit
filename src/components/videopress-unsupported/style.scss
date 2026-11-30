@@ -59,6 +59,9 @@
 		line-height: 1.5;
 		margin: 0;
 		padding: 12px;
+		// Themes may center figcaptions, which would split the text from its
+		// left-aligned icon. Colors and fonts still follow the theme.
+		text-align: start;
 
 		svg {
 			fill: currentColor;
