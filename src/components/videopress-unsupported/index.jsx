@@ -1,10 +1,11 @@
+import clsx from 'clsx';
 import { useBlockProps } from '@wordpress/block-editor';
 import { parse } from '@wordpress/block-serialization-default-parser';
-import { SandBox, Spinner } from '@wordpress/components';
+import { Button, SandBox, Spinner } from '@wordpress/components';
 import { store as coreStore } from '@wordpress/core-data';
-import { useSelect } from '@wordpress/data';
+import { useDispatch, useSelect } from '@wordpress/data';
 import { useMemo, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import { Icon, info } from '@wordpress/icons';
 import './style.scss';
 
@@ -40,13 +41,25 @@ export default function VideoPressUnsupported( { attributes, isSelected } ) {
 	const url = guid ? `https://videopress.com/v/${ guid }` : undefined;
 
 	// Core-data fetches `/oembed/1.0/proxy` and caches the result, so moving
-	// the block or remounting it doesn't fetch again. A failed fetch is `false`.
-	const preview = useSelect(
-		( select ) =>
-			url ? select( coreStore ).getEmbedPreview( url ) : false,
+	// the block or remounting it doesn't fetch again. A failed fetch is `false`
+	// and stays cached until invalidated, so failures offer a retry.
+	const { preview, isLoading } = useSelect(
+		( select ) => {
+			if ( ! url ) {
+				return { preview: false, isLoading: false };
+			}
+			const { getEmbedPreview, isResolving } = select( coreStore );
+			const result = getEmbedPreview( url );
+			return {
+				preview: result,
+				isLoading:
+					result === undefined ||
+					isResolving( 'getEmbedPreview', [ url ] ),
+			};
+		},
 		[ url ]
 	);
-	const isLoading = preview === undefined;
+	const { invalidateResolution } = useDispatch( coreStore );
 
 	return (
 		<figure { ...blockProps }>
@@ -80,8 +93,38 @@ export default function VideoPressUnsupported( { attributes, isSelected } ) {
 					) }
 				</div>
 			) : (
-				<div className="gutenberg-kit-videopress-unsupported__placeholder">
-					{ isLoading && <Spinner /> }
+				<div
+					className={ clsx(
+						'gutenberg-kit-videopress-unsupported__placeholder',
+						{ 'is-error': ! isLoading }
+					) }
+				>
+					{ isLoading ? (
+						<Spinner />
+					) : (
+						<>
+							{ /* Core embed strings, so existing translations apply. */ }
+							<p>
+								{ __(
+									'Sorry, this content could not be embedded.'
+								) }
+							</p>
+							{ url && (
+								<Button
+									__next40pxDefaultSize
+									variant="secondary"
+									onClick={ () =>
+										invalidateResolution(
+											'getEmbedPreview',
+											[ url ]
+										)
+									}
+								>
+									{ _x( 'Try again', 'button label' ) }
+								</Button>
+							) }
+						</>
+					) }
 				</div>
 			) }
 			<figcaption className="gutenberg-kit-videopress-unsupported__notice">

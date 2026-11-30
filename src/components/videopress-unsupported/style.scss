@@ -32,6 +32,22 @@
 		background-color: #000;
 		display: flex;
 		justify-content: center;
+
+		// Drops the black video frame so the message and the theme-colored
+		// retry button stay legible.
+		&.is-error {
+			aspect-ratio: auto;
+			background-color: transparent;
+			flex-direction: column;
+			font-size: 13px;
+			gap: 12px;
+			padding: 24px 16px;
+			text-align: center;
+
+			p {
+				margin: 0;
+			}
+		}
 	}
 
 	&__notice {
