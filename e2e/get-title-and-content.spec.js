@@ -1,6 +1,18 @@
 import { test, expect } from '@playwright/test';
 import EditorPage from './editor-page';
 
+// Core migrates these legacy alignment attributes when parsing, so the
+// serialized blocks differ from the stored markup.
+const MIGRATED_CONTENT = [
+	'<!-- wp:heading {"textAlign":"center"} -->',
+	'<h2 class="wp-block-heading has-text-align-center">Centered heading</h2>',
+	'<!-- /wp:heading -->',
+	'',
+	'<!-- wp:paragraph {"align":"center"} -->',
+	'<p class="has-text-align-center">Centered paragraph</p>',
+	'<!-- /wp:paragraph -->',
+].join( '\n' );
+
 test.describe( 'getTitleAndContent', () => {
 	test( 'returns correct title and content before any edits', async ( {
 		page,
@@ -31,25 +43,54 @@ test.describe( 'getTitleAndContent', () => {
 	test( 'reports no change for untouched blocks migrated on parse', async ( {
 		page,
 	} ) => {
-		// Core migrates these legacy alignment attributes when parsing, so the
-		// serialized blocks differ from the stored markup.
-		const content = [
-			'<!-- wp:heading {"textAlign":"center"} -->',
-			'<h2 class="wp-block-heading has-text-align-center">Centered heading</h2>',
-			'<!-- /wp:heading -->',
-			'',
-			'<!-- wp:paragraph {"align":"center"} -->',
-			'<p class="has-text-align-center">Centered paragraph</p>',
-			'<!-- /wp:paragraph -->',
-		].join( '\n' );
 		const editor = new EditorPage( page );
 		await editor.setup( {
-			post: { id: 1, type: 'post', status: 'draft', title: '', content },
+			post: {
+				id: 1,
+				type: 'post',
+				status: 'draft',
+				title: '',
+				content: MIGRATED_CONTENT,
+			},
 		} );
 
 		const result = await editor.getTitleAndContent();
 
-		expect( result.content ).toBe( content );
+		expect( result.content ).toBe( MIGRATED_CONTENT );
+		expect( result.changed ).toBe( false );
+	} );
+
+	test( 'reports no change for edits that cancel out on migrated blocks', async ( {
+		page,
+	} ) => {
+		const editor = new EditorPage( page );
+		await editor.setup( {
+			post: {
+				id: 1,
+				type: 'post',
+				status: 'draft',
+				title: '',
+				content: MIGRATED_CONTENT,
+			},
+		} );
+
+		await page.getByText( 'Centered paragraph' ).click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( 'x' );
+		await page.keyboard.press( 'Backspace' );
+
+		const contentEdit = await page.evaluate(
+			() =>
+				typeof window.wp.data
+					.select( 'core' )
+					.getEntityRecordEdits( 'postType', 'post', 1 )?.content
+		);
+		const result = await editor.getTitleAndContent();
+
+		// The edits are real and the content is now the migrated markup, so
+		// only a serialized baseline recognizes it as unchanged.
+		expect( contentEdit ).toBe( 'function' );
+		expect( result.content ).not.toBe( MIGRATED_CONTENT );
 		expect( result.changed ).toBe( false );
 	} );
 
