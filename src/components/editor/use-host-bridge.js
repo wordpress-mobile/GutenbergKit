@@ -11,6 +11,7 @@ window.editor = window.editor || {};
 
 export function useHostBridge( post, editorRef, markBridgeReady ) {
 	const { editEntityRecord } = useDispatch( coreStore );
+	const { getEntityRecordEdits } = useSelect( coreStore );
 	const { undo, redo, switchEditorMode } = useDispatch( editorStore );
 	const { getEditedPostAttribute, getEditedPostContent } =
 		useSelect( editorStore );
@@ -29,8 +30,15 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 		[ editEntityRecord, post.id, post.type ]
 	);
 
+	const getContentEdit = useCallback(
+		() => getEntityRecordEdits( 'postType', post.type, post.id )?.content,
+		[ getEntityRecordEdits, post.type, post.id ]
+	);
+
 	const postTitleRef = useRef( normalizeAttribute( post.title ) );
 	const postContentRef = useRef( null );
+	const initialContentEditRef = useRef();
+	const reportedContentChangeRef = useRef( false );
 	if ( postContentRef.current === null ) {
 		// Start from the content the editor set up, which includes the template
 		// applied to a new post, so an untouched post doesn't report a change.
@@ -39,6 +47,7 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 				normalizeAttribute( getEditedPostContent() || post.content )
 			)
 		);
+		initialContentEditRef.current = getContentEdit();
 	}
 
 	useEffect( () => {
@@ -68,13 +77,23 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 				getEditedPostAttribute( 'title' )
 			);
 			const content = normalizeAttribute( getEditedPostContent() );
-			const changed =
-				title !== postTitleRef.current ||
-				content !== postContentRef.current;
+			// Core replaces the `content` edit only for persistent changes (a run
+			// of typing shares one), never for blocks migrated while parsing or
+			// non-persistent writes. So markup differences count only once the
+			// edit differs from the one at open or the host holds edited content.
+			const contentEdited =
+				getContentEdit() !== initialContentEditRef.current ||
+				reportedContentChangeRef.current;
+			const contentChanged =
+				contentEdited && content !== postContentRef.current;
+			const changed = title !== postTitleRef.current || contentChanged;
 
 			if ( changed ) {
 				postTitleRef.current = title;
 				postContentRef.current = content;
+			}
+			if ( contentChanged ) {
+				reportedContentChangeRef.current = true;
 			}
 
 			return { title, content, changed };
@@ -201,6 +220,7 @@ export function useHostBridge( post, editorRef, markBridgeReady ) {
 		markBridgeReady,
 		getEditedPostAttribute,
 		getEditedPostContent,
+		getContentEdit,
 		redo,
 		switchEditorMode,
 		undo,

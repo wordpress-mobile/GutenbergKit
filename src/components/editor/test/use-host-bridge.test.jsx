@@ -5,6 +5,7 @@ import { useHostBridge } from '../use-host-bridge';
 
 const mockGetEditedPostAttribute = vi.fn();
 const mockGetEditedPostContent = vi.fn();
+const mockGetEntityRecordEdits = vi.fn();
 const mockGetSelectedBlockClientId = vi.fn();
 const mockGetBlock = vi.fn();
 const mockGetSelectionStart = vi.fn();
@@ -19,6 +20,9 @@ vi.mock( '@wordpress/data', () => ( {
 				getEditedPostAttribute: mockGetEditedPostAttribute,
 				getEditedPostContent: mockGetEditedPostContent,
 			};
+		}
+		if ( store?.name === 'core' ) {
+			return { getEntityRecordEdits: mockGetEntityRecordEdits };
 		}
 		// block-editor store selectors
 		return {
@@ -37,7 +41,7 @@ vi.mock( '@wordpress/data', () => ( {
 		selectionChange: mockSelectionChange,
 	} ),
 } ) );
-vi.mock( '@wordpress/core-data' );
+vi.mock( '@wordpress/core-data', () => ( { store: { name: 'core' } } ) );
 vi.mock( '@wordpress/editor' );
 vi.mock( '@wordpress/blocks' );
 vi.mock( '@wordpress/rich-text', () => ( {
@@ -72,6 +76,11 @@ describe( 'useHostBridge', () => {
 
 	beforeEach( () => {
 		vi.clearAllMocks();
+		// Default to a new persistent edit on every read, so tests that only
+		// vary the content exercise the markup comparison.
+		mockGetEntityRecordEdits.mockImplementation( () => ( {
+			content: () => {},
+		} ) );
 		editorRef = { current: document.createElement( 'div' ) };
 		markBridgeReady = vi.fn();
 		// Reset window.editor to initial state (matches the module-level
@@ -267,6 +276,132 @@ describe( 'useHostBridge', () => {
 			title: '',
 			content: template,
 			changed: false,
+		} );
+	} );
+
+	it( 'getTitleAndContent ignores blocks migrated while parsing', () => {
+		// The baseline serializes the migrated blocks, but without an edit
+		// the editor still returns the stored markup.
+		parse.mockImplementationOnce( () => 'Migrated' );
+		serialize.mockImplementationOnce( ( blocks ) => blocks );
+		mockGetEntityRecordEdits.mockReturnValue( {} );
+		mockGetEditedPostAttribute.mockReturnValue( '' );
+		mockGetEditedPostContent.mockReturnValue( 'Stored' );
+
+		renderHook( () =>
+			useHostBridge( defaultPost, editorRef, markBridgeReady )
+		);
+
+		expect( window.editor.getTitleAndContent() ).toEqual( {
+			title: '',
+			content: 'Stored',
+			changed: false,
+		} );
+	} );
+
+	it( 'getTitleAndContent ignores non-persistent changes', () => {
+		parse.mockImplementationOnce( ( value ) => value );
+		serialize.mockImplementationOnce( ( blocks ) => blocks );
+		mockGetEntityRecordEdits.mockReturnValue( { content: () => {} } );
+		mockGetEditedPostAttribute.mockReturnValue( '' );
+		mockGetEditedPostContent.mockReturnValueOnce( 'Original' );
+
+		renderHook( () =>
+			useHostBridge( defaultPost, editorRef, markBridgeReady )
+		);
+
+		// A block wrote an attribute on mount without replacing the edit.
+		mockGetEditedPostContent.mockReturnValue( 'Original with cache' );
+
+		expect( window.editor.getTitleAndContent().changed ).toBe( false );
+	} );
+
+	it( 'getTitleAndContent reports a persistent change after non-persistent ones', () => {
+		parse.mockImplementationOnce( ( value ) => value );
+		serialize.mockImplementationOnce( ( blocks ) => blocks );
+		mockGetEntityRecordEdits.mockReturnValue( {} );
+		mockGetEditedPostAttribute.mockReturnValue( '' );
+		mockGetEditedPostContent.mockReturnValueOnce( 'Original' );
+
+		renderHook( () =>
+			useHostBridge( defaultPost, editorRef, markBridgeReady )
+		);
+
+		mockGetEditedPostContent.mockReturnValue( 'Original with cache' );
+		expect( window.editor.getTitleAndContent().changed ).toBe( false );
+
+		mockGetEntityRecordEdits.mockReturnValue( { content: () => {} } );
+		mockGetEditedPostContent.mockReturnValue( 'Edited with cache' );
+		expect( window.editor.getTitleAndContent() ).toEqual( {
+			title: '',
+			content: 'Edited with cache',
+			changed: true,
+		} );
+
+		// The baseline advanced, so the same state reports no further change.
+		expect( window.editor.getTitleAndContent().changed ).toBe( false );
+	} );
+
+	it( 'getTitleAndContent reports no change when an edit restores the baseline', () => {
+		parse.mockImplementationOnce( ( value ) => value );
+		serialize.mockImplementationOnce( ( blocks ) => blocks );
+		mockGetEditedPostAttribute.mockReturnValue( '' );
+		mockGetEditedPostContent.mockReturnValue( 'Original' );
+
+		renderHook( () =>
+			useHostBridge( defaultPost, editorRef, markBridgeReady )
+		);
+
+		// The default mock reports an edit, but the markup matches the baseline.
+		expect( window.editor.getTitleAndContent().changed ).toBe( false );
+	} );
+
+	it( 'getTitleAndContent reports typing that continues after a read', () => {
+		parse.mockImplementationOnce( ( value ) => value );
+		serialize.mockImplementationOnce( ( blocks ) => blocks );
+		mockGetEntityRecordEdits.mockReturnValue( {} );
+		mockGetEditedPostAttribute.mockReturnValue( '' );
+		mockGetEditedPostContent.mockReturnValueOnce( 'Hello' );
+
+		renderHook( () =>
+			useHostBridge( defaultPost, editorRef, markBridgeReady )
+		);
+
+		// Core keeps one edit for a run of typing in the same field.
+		mockGetEntityRecordEdits.mockReturnValue( { content: () => {} } );
+		mockGetEditedPostContent.mockReturnValue( 'Hello wo' );
+		expect( window.editor.getTitleAndContent().changed ).toBe( true );
+
+		mockGetEditedPostContent.mockReturnValue( 'Hello world' );
+		expect( window.editor.getTitleAndContent() ).toEqual( {
+			title: '',
+			content: 'Hello world',
+			changed: true,
+		} );
+	} );
+
+	it( 'getTitleAndContent reports undoing to the opened content after a read', () => {
+		parse.mockImplementationOnce( () => 'Migrated' );
+		serialize.mockImplementationOnce( ( blocks ) => blocks );
+		mockGetEntityRecordEdits.mockReturnValue( {} );
+		mockGetEditedPostAttribute.mockReturnValue( '' );
+		mockGetEditedPostContent.mockReturnValueOnce( 'Stored' );
+
+		renderHook( () =>
+			useHostBridge( defaultPost, editorRef, markBridgeReady )
+		);
+
+		mockGetEntityRecordEdits.mockReturnValue( { content: () => {} } );
+		mockGetEditedPostContent.mockReturnValue( 'Edited' );
+		expect( window.editor.getTitleAndContent().changed ).toBe( true );
+
+		// Undo removes the edit, so the host must get the opened content back.
+		mockGetEntityRecordEdits.mockReturnValue( {} );
+		mockGetEditedPostContent.mockReturnValue( 'Stored' );
+		expect( window.editor.getTitleAndContent() ).toEqual( {
+			title: '',
+			content: 'Stored',
+			changed: true,
 		} );
 	} );
 
