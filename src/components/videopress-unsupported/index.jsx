@@ -61,8 +61,10 @@ export default function VideoPressUnsupported( { attributes, isSelected } ) {
 	);
 	const { invalidateResolution } = useDispatch( coreStore );
 
+	// Plain elements rather than `figure`/`figcaption`, so theme styles for
+	// those elements don't restyle this editor UI.
 	return (
-		<figure { ...blockProps }>
+		<div { ...blockProps }>
 			{ hasPlayer( preview ) ? (
 				// Like core embeds, size the preview by the video's aspect ratio
 				// rather than its content height, which can exceed the player.
@@ -104,11 +106,11 @@ export default function VideoPressUnsupported( { attributes, isSelected } ) {
 					) : (
 						<>
 							{ /* Core embed strings, so existing translations apply. */ }
-							<p>
+							<div className="gutenberg-kit-videopress-unsupported__message">
 								{ __(
 									'Sorry, this content could not be embedded.'
 								) }
-							</p>
+							</div>
 							{ url && (
 								<Button
 									__next40pxDefaultSize
@@ -127,7 +129,7 @@ export default function VideoPressUnsupported( { attributes, isSelected } ) {
 					) }
 				</div>
 			) }
-			<figcaption className="gutenberg-kit-videopress-unsupported__notice">
+			<div className="gutenberg-kit-videopress-unsupported__notice">
 				<Icon icon={ info } size={ 20 } />
 				<span>
 					{ __(
@@ -135,8 +137,8 @@ export default function VideoPressUnsupported( { attributes, isSelected } ) {
 						'gutenberg-kit'
 					) }
 				</span>
-			</figcaption>
-		</figure>
+			</div>
+		</div>
 	);
 }
 

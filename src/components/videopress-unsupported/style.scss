@@ -1,11 +1,21 @@
-// Video and caption form one bordered unit, tinted from the theme's text color
-// so it suits light and dark themes.
+@use "@wordpress/base-styles/colors" as *;
+@use "@wordpress/base-styles/variables" as *;
+
+// Block UI, styled like core's unsupported-block warning so themes and Global
+// Styles can't restyle it.
 .gutenberg-kit-videopress-unsupported {
-	border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-	border-radius: 4px;
-	margin-left: 0;
-	margin-right: 0;
+	background-color: $white;
+	border: $border-width solid $gray-900;
+	border-radius: $radius-small;
+	color: $gray-900;
+	font-family: $default-font;
+	font-size: $default-font-size;
+	font-weight: 400;
+	letter-spacing: normal;
+	line-height: $default-line-height;
 	overflow: hidden;
+	text-align: start;
+	text-transform: none;
 
 	&__preview {
 		background-color: #000;
@@ -33,35 +43,23 @@
 		display: flex;
 		justify-content: center;
 
-		// Drops the black video frame so the message and the theme-colored
-		// retry button stay legible.
+		// Drops the black video frame so the message and retry button stand out.
 		&.is-error {
 			aspect-ratio: auto;
 			background-color: transparent;
 			flex-direction: column;
-			font-size: 13px;
-			gap: 12px;
-			padding: 24px 16px;
+			gap: $grid-unit-15;
+			padding: $grid-unit-30 $grid-unit-20;
 			text-align: center;
-
-			p {
-				margin: 0;
-			}
 		}
 	}
 
 	&__notice {
 		align-items: flex-start;
-		background-color: color-mix(in srgb, currentColor 8%, transparent);
+		background-color: $gray-100;
 		display: flex;
-		font-size: 13px;
-		gap: 8px;
-		line-height: 1.5;
-		margin: 0;
-		padding: 12px;
-		// Themes may center figcaptions, which would split the text from its
-		// left-aligned icon. Colors and fonts still follow the theme.
-		text-align: start;
+		gap: $grid-unit-10;
+		padding: $grid-unit-15;
 
 		svg {
 			fill: currentColor;

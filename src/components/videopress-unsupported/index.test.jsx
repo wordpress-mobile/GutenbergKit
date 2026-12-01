@@ -150,14 +150,15 @@ describe( 'VideoPressUnsupported', () => {
 		).not.toBeInTheDocument();
 	} );
 
-	it( 'captions the video to explain that its settings are not editable', () => {
+	it( 'explains that the video settings are not editable', () => {
 		renderPlaceholder();
 
 		expect(
-			screen.getByRole( 'figure' ).querySelector( 'figcaption' )
-		).toHaveTextContent(
-			'Editing VideoPress settings is not yet supported in the app.'
-		);
+			screen.getByText(
+				'Editing VideoPress settings is not yet supported in the app.',
+				{ exact: false }
+			)
+		).toBeInTheDocument();
 	} );
 
 	describe( 'playback', () => {
