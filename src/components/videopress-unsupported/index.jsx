@@ -63,7 +63,7 @@ export default function VideoPressUnsupported( { attributes, isSelected } ) {
 
 	return (
 		<figure { ...blockProps }>
-			{ preview?.html ? (
+			{ hasPlayer( preview ) ? (
 				// Like core embeds, size the preview by the video's aspect ratio
 				// rather than its content height, which can exceed the player.
 				<div
@@ -155,6 +155,18 @@ function getGuid( originalContent ) {
 	return typeof guid === 'string' && /^[a-z0-9]+$/i.test( guid )
 		? guid
 		: undefined;
+}
+
+/**
+ * Whether an oEmbed preview contains the VideoPress player, which is always an
+ * iframe. Some proxies answer an unknown video with the bare URL, not an error.
+ *
+ * @param {Object|false|undefined} preview oEmbed response.
+ *
+ * @return {boolean} Whether the preview can be shown.
+ */
+function hasPlayer( preview ) {
+	return /<iframe[\s>]/i.test( preview?.html ?? '' );
 }
 
 /**

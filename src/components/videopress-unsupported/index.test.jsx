@@ -88,8 +88,18 @@ describe( 'VideoPressUnsupported', () => {
 		).toBe( expected );
 	} );
 
-	it( 'explains a failed preview and offers a retry', () => {
-		getEmbedPreview.mockReturnValue( false );
+	it.each( [
+		[ 'a failed fetch', false ],
+		[
+			'a proxy answering with the bare URL',
+			{
+				provider_name: 'Embed Handler',
+				html: 'https://videopress.com/v/AbC123xy',
+				scripts: [ '/wp-content/mu-plugins/subscriptions/follow.js' ],
+			},
+		],
+	] )( 'explains %s and offers a retry', ( _, preview ) => {
+		getEmbedPreview.mockReturnValue( preview );
 
 		renderPlaceholder();
 
