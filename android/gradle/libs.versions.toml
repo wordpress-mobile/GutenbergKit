@@ -24,7 +24,7 @@ activityCompose = "1.10.1"
 jsoup = "1.24.1"
 okhttp = "5.5.1"
 detekt = "1.23.8"
-buildkite-test-collector = "0.4.0"
+buildkite-test-collector = "0.4.1"
 androidsvg = "1.4"
 json = "20260814"
 
