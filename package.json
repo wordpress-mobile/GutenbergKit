@@ -114,7 +114,7 @@
 		"@types/react": "^19.2.7",
 		"@types/react-dom": "^19.2.3",
 		"@vitejs/plugin-react": "^6.3.0",
-		"@wordpress/dependency-extraction-webpack-plugin": "^7.1.0",
+		"@wordpress/dependency-extraction-webpack-plugin": "^7.2.0",
 		"@wordpress/env": "^12.2.0",
 		"@wordpress/eslint-plugin": "^28.2.0",
 		"@wordpress/prettier-config": "^5.0.0",
