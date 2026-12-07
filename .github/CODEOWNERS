@@ -2,6 +2,7 @@
 /package.json                       @wordpress-mobile/editor
 /package-lock.json                  @wordpress-mobile/editor
 /android/gradle/libs.versions.toml  @wordpress-mobile/editor
+/android/gradle/wrapper/            @wordpress-mobile/editor
 
 # Ruby dependency surface
 Gemfile*              @wordpress-mobile/apps-infra-tooling
