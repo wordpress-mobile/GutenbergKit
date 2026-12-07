@@ -111,3 +111,19 @@ An entry is a deliberate exception rather than a fix, and is warranted when the 
 ```bash
 make check-wp-packages
 ```
+
+### `check-android-dependencies.js`
+
+Fails when the Android library would push WordPress-Android onto a newer dependency, `compileSdk`, `minSdk`, or Java version than WordPress-Android's `trunk` declares. Gradle resolves each module to the highest version any part of a build requests, so a newer library dependency silently upgrades the host app. See [Dependencies](../docs/code/developer-workflows.md#dependencies).
+
+It reads the report the `:Gutenberg:reportRuntimeDependencies` Gradle task writes, which lists the library's release runtime classpath at resolved versions, and fetches WordPress-Android's version catalog and root build script. Only modules WordPress-Android declares a version for are compared; BOM-managed modules are compared through the BOM's own version.
+
+The check fails only on a confirmed violation. When WordPress-Android's files can't be fetched or read, it passes with warnings and, on Buildkite, a warning annotation, so a change in that repository can't block every pull request here.
+
+`lib/gradle-version-catalog.js` parses version catalogs and orders versions as Gradle does.
+
+#### Usage
+
+```bash
+make check-android-deps
+```

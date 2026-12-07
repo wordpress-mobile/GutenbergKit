@@ -1,6 +1,6 @@
 # Developer Workflows
 
-This guide covers commit conventions, pull request guidelines, and labeling workflows in GutenbergKit.
+This guide covers commit conventions, pull request guidelines, labeling workflows, and dependency rules in GutenbergKit.
 
 ## Commit Messages
 
@@ -55,3 +55,19 @@ PRs are automatically labeled based on the Conventional Commits prefix in the ti
 | any type with `!`                    | `[Type] Breaking Change`         |
 
 If you manually apply a type label before the automation runs, your choice is respected — the workflow skips re-labeling when a conflicting type label is already present.
+
+## Dependencies
+
+### Android
+
+Every `implementation` dependency of the `:Gutenberg` library reaches host apps at runtime. Gradle resolves each module to the highest version any part of a build requests, so a dependency newer here than in WordPress-Android silently upgrades WordPress-Android. GutenbergKit therefore never gets ahead of WordPress-Android on the dependencies it publishes.
+
+The `Check Android Dependency Versions` CI step (`make check-android-deps`) enforces this. It resolves the library's release runtime classpath and fails when any module, `compileSdk`, `minSdk`, or the Java version is higher than WordPress-Android's `trunk` declares. Resolved versions are compared, so a module raised by another dependency, such as a BOM, fails too.
+
+When it fails, keep the version at or below WordPress-Android's, or upgrade WordPress-Android first. To find what pulls in a module, run:
+
+```bash
+./android/gradlew -p ./android :Gutenberg:dependencies --configuration releaseRuntimeClasspath
+```
+
+When the check can't fetch or read WordPress-Android's files, it passes with a warning annotation on the Buildkite build rather than blocking every PR. Update `bin/check-android-dependencies.js` to match WordPress-Android's new layout.

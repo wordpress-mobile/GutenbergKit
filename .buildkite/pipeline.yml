@@ -145,6 +145,16 @@ steps:
           queue: android
       plugins: *plugins
 
+    - label: ':android: Check Android Dependency Versions'
+      key: check-android-deps
+      notify:
+          - github_commit_status:
+                context: 'Check Android Dependency Versions'
+      command: make check-android-deps
+      agents:
+          queue: android
+      plugins: *plugins
+
     - label: ':ios: Lint iOS'
       key: lint-ios
       notify:
