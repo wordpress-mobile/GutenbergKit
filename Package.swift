@@ -6,7 +6,7 @@ import PackageDescription
 // Always building the resources framework from local source for the time being.
 //
 // We'll follow up with more automation to build and use the binary target option later on.
-let resourcesMode: DependencyMode = .local
+let resourcesMode: DependencyMode = .release(version: "pr-builds/969", checksum: "1ee5418e944054aa289d1a7891539ab797253a76b98e09251d110feb3c581172")
 
 let gutenbergKitResources: Target = resourcesMode.target
 
