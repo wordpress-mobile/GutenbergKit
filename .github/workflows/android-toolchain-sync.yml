@@ -7,6 +7,11 @@ name: Android Toolchain Sync
 # cannot keep these aligned — it upgrades toward the newest release, while these
 # versions have to follow WordPress-Android — so this job watches for the drift
 # and files an issue.
+#
+# The library's runtime dependencies that WordPress-Android also declares follow
+# it for a different reason: Gradle resolves a host app to the highest version
+# requested. Dependabot ignores them, and this job opens a pull request that
+# catches them up whenever WordPress-Android moves ahead.
 
 on:
     schedule:
@@ -22,8 +27,9 @@ jobs:
         name: Compare with WordPress-Android
         runs-on: ubuntu-latest
         permissions:
-            contents: read
+            contents: write
             issues: write
+            pull-requests: write
         steps:
             - uses: actions/checkout@v7
 
@@ -35,3 +41,15 @@ jobs:
                           `${process.env.GITHUB_WORKSPACE}/.github/scripts/android-toolchain-sync.js`
                       );
                       await reportToolchainDrift({ github, context, core });
+
+            # Opened with GITHUB_TOKEN, so GitHub Actions checks don't run on the
+            # pull request; the required Buildkite checks still do.
+            - name: Align shared runtime dependencies
+              if: ${{ !cancelled() }}
+              uses: actions/github-script@v9
+              with:
+                  script: |
+                      const { default: alignAndroidDependencies } = await import(
+                          `${process.env.GITHUB_WORKSPACE}/.github/scripts/android-dependency-alignment.js`
+                      );
+                      await alignAndroidDependencies({ github, context, core });

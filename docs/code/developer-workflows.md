@@ -71,3 +71,7 @@ When it fails, keep the version at or below WordPress-Android's, or upgrade Word
 ```
 
 When the check can't fetch or read WordPress-Android's files, it passes with a warning annotation on the Buildkite build rather than blocking every PR. Update `bin/check-android-dependencies.js` to match WordPress-Android's new layout.
+
+The runtime dependencies WordPress-Android also declares, listed in `SHARED_RUNTIME` in `.github/scripts/android-dependency-alignment.js`, follow WordPress-Android instead of Dependabot, which ignores them. Each week the `Android Toolchain Sync` workflow opens or updates a `build(deps): align Android dependencies with WordPress-Android` PR when WordPress-Android has moved ahead. If that PR fails CI, the bump needs more than a version change, such as a higher `compileSdk`; push the fix to its branch. Closing it without merging defers those versions until WordPress-Android moves again.
+
+Adding or removing one of these dependencies means updating both `SHARED_RUNTIME` and the matching `ignore` entries in `.github/dependabot.yml`.
