@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
 	compareVersions,
 	parseVersionCatalog,
+	setCatalogVersion,
 } from './gradle-version-catalog.js';
 
 describe( 'parseVersionCatalog', () => {
 	it( 'keys libraries by coordinate in every notation', () => {
-		const { libraries } = parseVersionCatalog( `
+		const { libraries, refs } = parseVersionCatalog( `
 [versions]
 webkit = "1.16.0"
 squareup-okhttp3 = '5.5.1'
@@ -23,6 +24,10 @@ jsoup = "org.jsoup:jsoup:1.24.1"
 			'com.squareup.okhttp3:okhttp': '5.5.1',
 			'com.google.code.gson:gson': '2.15.0',
 			'org.jsoup:jsoup': '1.24.1',
+		} );
+		expect( Object.fromEntries( refs ) ).toEqual( {
+			'androidx.webkit:webkit': 'webkit',
+			'com.squareup.okhttp3:okhttp': 'squareup-okhttp3',
 		} );
 	} );
 
@@ -79,6 +84,37 @@ agp = { id = "com.android.library", version = "9.3.1" }
 			webkit: '1.16.0',
 		} );
 		expect( libraries.size ).toBe( 0 );
+	} );
+} );
+
+describe( 'setCatalogVersion', () => {
+	const catalog = `[versions]
+webkit = "1.16.0"
+kotlinx-coroutines = '1.11.0' # follows WordPress-Android
+rich = { strictly = "1.0" }
+
+[plugins]
+webkit = { id = "example", version = "1.16.0" }
+`;
+
+	it( 'replaces only the matching [versions] line, keeping quotes and comments', () => {
+		const updated = setCatalogVersion(
+			setCatalogVersion( catalog, 'webkit', '1.18.0' ),
+			'kotlinx-coroutines',
+			'1.12.0'
+		);
+
+		expect( updated ).toBe(
+			catalog
+				.replace( 'webkit = "1.16.0"', 'webkit = "1.18.0"' )
+				.replace( "'1.11.0'", "'1.12.0'" )
+		);
+	} );
+
+	it.each( [ 'missing', 'rich' ] )( 'throws for a %s version', ( key ) => {
+		expect( () => setCatalogVersion( catalog, key, '2.0' ) ).toThrow(
+			`No plain '${ key }' version under [versions].`
+		);
 	} );
 } );
 

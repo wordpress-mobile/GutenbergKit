@@ -28,15 +28,17 @@ const RELEASE_QUALIFIERS = new Set( [ 'final', 'ga', 'release' ] );
  * Each library is keyed by its `group:name` coordinate, since catalog keys
  * differ between repositories. A library declared without a version, such as
  * one a BOM manages, maps to `null`. A `version.ref` naming a missing version
- * is listed in `unresolved` rather than guessed.
+ * is listed in `unresolved` rather than guessed. `refs` maps each library that
+ * uses a `version.ref` to that `[versions]` key.
  *
  * @param {string} toml Catalog contents.
- * @return {{versions: Map<string, string>, libraries: Map<string, string|null>, unresolved: Array<{coordinate: string, ref: string}>}} Parsed catalog.
+ * @return {{versions: Map<string, string>, libraries: Map<string, string|null>, refs: Map<string, string>, unresolved: Array<{coordinate: string, ref: string}>}} Parsed catalog.
  */
 export function parseVersionCatalog( toml ) {
 	const sections = splitSections( toml );
 	const versions = new Map();
 	const libraries = new Map();
+	const refs = new Map();
 	const unresolved = [];
 
 	for ( const [ key, value ] of sections.get( 'versions' ) ?? [] ) {
@@ -55,6 +57,7 @@ export function parseVersionCatalog( toml ) {
 			libraries.set( library.coordinate, library.version ?? null );
 		} else if ( versions.has( library.ref ) ) {
 			libraries.set( library.coordinate, versions.get( library.ref ) );
+			refs.set( library.coordinate, library.ref );
 		} else {
 			unresolved.push( {
 				coordinate: library.coordinate,
@@ -63,7 +66,41 @@ export function parseVersionCatalog( toml ) {
 		}
 	}
 
-	return { versions, libraries, unresolved };
+	return { versions, libraries, refs, unresolved };
+}
+
+/**
+ * Replace a plain version under `[versions]`, keeping the line's quoting and any
+ * trailing comment.
+ *
+ * @param {string} toml    Catalog contents.
+ * @param {string} key     Key under `[versions]`.
+ * @param {string} version The new version.
+ * @return {string} The updated catalog.
+ */
+export function setCatalogVersion( toml, key, version ) {
+	const lines = toml.split( '\n' );
+	let inVersions = false;
+
+	for ( let i = 0; i < lines.length; i++ ) {
+		const trimmed = lines[ i ].trim();
+		if ( trimmed.startsWith( '[' ) ) {
+			inVersions = trimmed === '[versions]';
+			continue;
+		}
+		if ( ! inVersions ) {
+			continue;
+		}
+		const match = lines[ i ].match(
+			/^(\s*(['"]?)([\w.-]+)\2\s*=\s*)(["'])[^"']*\4(.*)$/
+		);
+		if ( match?.[ 3 ] === key ) {
+			const [ , prefix, , , quote, rest ] = match;
+			lines[ i ] = `${ prefix }${ quote }${ version }${ quote }${ rest }`;
+			return lines.join( '\n' );
+		}
+	}
+	throw new Error( `No plain '${ key }' version under [versions].` );
 }
 
 /**
