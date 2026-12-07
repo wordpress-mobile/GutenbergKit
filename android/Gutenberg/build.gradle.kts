@@ -150,6 +150,24 @@ dependencies {
     androidTestImplementation(kotlin("test"))
 }
 
+tasks.register<ReportRuntimeDependencies>("reportRuntimeDependencies") {
+    description = "Writes the runtime dependencies and SDK levels the library imposes on host apps."
+    group = "verification"
+
+    modules.set(
+        configurations.named("releaseRuntimeClasspath").flatMap { configuration ->
+            configuration.incoming.resolutionResult.rootComponent
+                .map(ReportRuntimeDependencies::collectModules)
+        }
+    )
+    compileSdk.set(
+        listOfNotNull(android.compileSdk, android.compileSdkMinor).joinToString(".")
+    )
+    minSdk.set(checkNotNull(android.defaultConfig.minSdk) { "minSdk is not set" })
+    java.set(libs.versions.java)
+    report.set(layout.buildDirectory.file("reports/runtime-dependencies.json"))
+}
+
 project.afterEvaluate {
     publishing {
         publications {
