@@ -1,9 +1,10 @@
 import clsx from 'clsx';
-import { forwardRef, useRef } from '@wordpress/element';
+import { forwardRef, useMemo, useRef } from '@wordpress/element';
 import {
 	BlockList,
 	privateApis as blockEditorPrivateApis,
 	store as blockEditorStore,
+	useSettings,
 } from '@wordpress/block-editor';
 import { store as editorStore, PostTitle } from '@wordpress/editor';
 import { useSelect } from '@wordpress/data';
@@ -28,6 +29,14 @@ const alignCSS = `.is-root-container.alignwide { max-width: var(--wp--style--glo
 		.is-root-container.alignwide:where(.is-layout-flow) > :not(.alignleft):not(.alignright) { max-width: var(--wp--style--global--wide-size);}
 		.is-root-container.alignfull { max-width: none; margin-left: auto; margin-right: auto;}
 		.is-root-container.alignfull:where(.is-layout-flow) > :not(.alignleft):not(.alignright) { max-width: none;}`;
+
+// An opinionated default, as we currently cannot retrievew the post content
+// attributes from the REST API, as it does not include the current post
+// context.
+const postContentAttributes = {
+	align: 'full',
+	layout: { type: 'constrained' },
+};
 
 /**
  * Editor component for managing and editing post content.
@@ -91,14 +100,14 @@ const VisualEditor = forwardRef( function UnforwardedVisualEditor(
 		}
 	);
 
-	// An opinionated default, as we currently cannot retrievew the post content
-	// attributes from the REST API, as it does not include the current post
-	// context.
-	const postContentAttributes = {
-		align: 'full',
-		layout: { type: 'constrained' },
-	};
 	const { layout = {}, align = '' } = postContentAttributes;
+	// Like core's editor, give root blocks the theme's layout sizes; the
+	// constrained layout offers wide and full alignments only when it has them.
+	const [ globalLayoutSettings ] = useSettings( 'layout' );
+	const blockListLayout = useMemo(
+		() => ( { ...globalLayoutSettings, ...layout } ),
+		[ globalLayoutSettings, layout ]
+	);
 	const postContentLayoutClasses = useLayoutClasses(
 		postContentAttributes,
 		'core/post-content'
@@ -147,7 +156,10 @@ const VisualEditor = forwardRef( function UnforwardedVisualEditor(
 						<PostTitle ref={ editorPostTitleRef } />
 					</div>
 				) }
-				<BlockList className={ blockListClasses } layout={ layout } />
+				<BlockList
+					className={ blockListClasses }
+					layout={ blockListLayout }
+				/>
 				<DefaultBlockAppender />
 			</BlockCanvas>
 
