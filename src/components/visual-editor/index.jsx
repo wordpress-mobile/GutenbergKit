@@ -101,10 +101,11 @@ const VisualEditor = forwardRef( function UnforwardedVisualEditor(
 	);
 
 	const { layout = {}, align = '' } = postContentAttributes;
-	// Like core's editor, give root blocks the theme's layout sizes; the
-	// constrained layout offers wide and full alignments only when it has them.
+	// Like core's editor, apply the theme's layout sizes. The constrained layout
+	// offers wide and full alignments only when it has them, and its styles size
+	// them when theme styles are off.
 	const [ globalLayoutSettings ] = useSettings( 'layout' );
-	const blockListLayout = useMemo(
+	const postContentLayout = useMemo(
 		() => ( { ...globalLayoutSettings, ...layout } ),
 		[ globalLayoutSettings, layout ]
 	);
@@ -136,16 +137,16 @@ const VisualEditor = forwardRef( function UnforwardedVisualEditor(
 						<>
 							<LayoutStyle
 								selector=".editor-visual-editor__post-title-wrapper"
-								layout={ layout }
+								layout={ postContentLayout }
 							/>
 							<LayoutStyle
 								selector=".block-editor-block-list__layout.is-root-container"
-								layout={ layout }
+								layout={ postContentLayout }
 							/>
 							{ align && <LayoutStyle css={ alignCSS } /> }
 							{ postContentLayoutStyles && (
 								<LayoutStyle
-									layout={ layout }
+									layout={ postContentLayout }
 									css={ postContentLayoutStyles }
 								/>
 							) }
@@ -158,7 +159,7 @@ const VisualEditor = forwardRef( function UnforwardedVisualEditor(
 				) }
 				<BlockList
 					className={ blockListClasses }
-					layout={ blockListLayout }
+					layout={ postContentLayout }
 				/>
 				<DefaultBlockAppender />
 			</BlockCanvas>
