@@ -19,7 +19,10 @@ test.describe( 'Cover Block', () => {
 			name: 'Overlay color',
 		} );
 		await expect( colorPalette ).toBeVisible();
-		await colorPalette.getByRole( 'button', { name: 'Contrast' } ).click();
+		// Exact, as themes may also define colors like "Strong Contrast".
+		await colorPalette
+			.getByRole( 'button', { name: 'Contrast', exact: true } )
+			.click();
 
 		// After selecting a color, the Cover block transitions from its
 		// placeholder state to a full block with an inner paragraph.
