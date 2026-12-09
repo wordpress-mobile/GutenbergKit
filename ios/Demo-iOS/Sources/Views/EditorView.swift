@@ -275,7 +275,12 @@ private struct _EditorView: UIViewControllerRepresentable {
         }
 
         func editor(_ viewController: EditorViewController, didRequestMediaFromSiteMediaLibrary config: OpenMediaLibraryAction) {
-            // No-op for demo
+            let media = SampleMediaLibrary.media(for: config)
+            guard let json = SampleMediaLibrary.json(for: media) else {
+                Logger.demo.error("Failed to encode the sample media")
+                return
+            }
+            viewController.setMediaUploadAttachment(json)
         }
 
         func editor(_ viewController: EditorViewController, didTriggerAutocompleter type: String) {
