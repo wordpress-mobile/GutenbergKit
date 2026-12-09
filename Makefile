@@ -301,6 +301,7 @@ check-wp-packages: ## Fail if any @wordpress package is installed more than once
 # refetch there would hide a missing artifact.
 .PHONY: check-translations
 check-translations: install-web-deps ## Fail if a string without a text domain lacks Gutenberg translations
+	@echo "+++ :earth_americas: Checking translation strings"
 	npm run check:translations
 
 .PHONY: lint-web-fix

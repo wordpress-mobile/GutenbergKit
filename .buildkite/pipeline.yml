@@ -114,8 +114,6 @@ steps:
           set -euo pipefail
           buildkite-agent artifact download translations.tar.gz .
           tar -xzf translations.tar.gz
-          make install-web-deps
-          echo "+++ :earth_americas: Check Translation Strings"
           make check-translations
       agents:
           queue: default
