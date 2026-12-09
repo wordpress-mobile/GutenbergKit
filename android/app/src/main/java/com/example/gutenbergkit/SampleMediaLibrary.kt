@@ -8,6 +8,9 @@ import org.wordpress.gutenberg.MediaType
 /**
  * Stands in for a host app's site media library by returning sample media, so
  * blocks' "Media Library" buttons can be tested without a real picker.
+ *
+ * The sample IDs sit far above any real site's attachment IDs, so blocks that
+ * look up an attachment by ID find nothing instead of another file's data.
  */
 object SampleMediaLibrary {
     /**
@@ -21,25 +24,31 @@ object SampleMediaLibrary {
         return JSONArray(media).toString()
     }
 
+    /** Explains what inserting the samples into a post on a site means. */
+    fun siteWarning(siteName: String): String =
+        "These are sample files hosted elsewhere, not media from $siteName. Saving the post stores " +
+            "links to them, and the Featured Image block can't use them."
+
     private fun samples(type: MediaType): List<JSONObject> = when (type) {
         MediaType.IMAGE, MediaType.MEDIA -> listOf(
-            sample(1, "https://cldup.com/cXyG__fTLN.jpg", "image", caption = "Mountain",
+            sample(9_000_001, "https://cldup.com/cXyG__fTLN.jpg", "image", caption = "Mountain",
                 alt = "A snow-capped mountain top in a cloudy sky with red-leafed trees in the foreground"),
-            sample(2, "https://cldup.com/cXyG__fTLN.jpg", "image", caption = "Mountain again"),
+            sample(9_000_002, "https://cldup.com/cXyG__fTLN.jpg", "image", caption = "Mountain again"),
         )
         MediaType.VIDEO -> listOf(
-            sample(3, "https://i.cloudup.com/YtZFJbuQCE.mov", "video", caption = "Cloudup"),
-            sample(4, "https://i.cloudup.com/YtZFJbuQCE.mov", "video", caption = "Cloudup again"),
+            sample(9_000_003, "https://i.cloudup.com/YtZFJbuQCE.mov", "video", caption = "Cloudup"),
+            sample(9_000_004, "https://i.cloudup.com/YtZFJbuQCE.mov", "video", caption = "Cloudup again"),
         )
         MediaType.AUDIO -> listOf(
-            sample(5, "https://cldup.com/59IrU0WJtq.mp3", "audio", caption = "Summer presto", title = "Summer presto"),
-            sample(6, "https://cldup.com/59IrU0WJtq.mp3", "audio", caption = "Summer presto again",
+            sample(9_000_005, "https://cldup.com/59IrU0WJtq.mp3", "audio", caption = "Summer presto",
+                title = "Summer presto"),
+            sample(9_000_006, "https://cldup.com/59IrU0WJtq.mp3", "audio", caption = "Summer presto again",
                 title = "Summer presto again"),
         )
         MediaType.ANY, MediaType.OTHER -> listOf(
-            sample(7, "https://wordpress.org/latest.zip", "zip", caption = "WordPress latest version",
+            sample(9_000_007, "https://wordpress.org/latest.zip", "zip", caption = "WordPress latest version",
                 title = "WordPress.zip"),
-            sample(8, "https://wordpress.org/latest.zip", "zip", caption = "WordPress latest version again",
+            sample(9_000_008, "https://wordpress.org/latest.zip", "zip", caption = "WordPress latest version again",
                 title = "WordPress-copy.zip"),
         )
     }
