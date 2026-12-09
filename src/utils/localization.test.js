@@ -156,9 +156,19 @@ describe( 'HOST_TRANSLATED_STRINGS', () => {
 	const entries = Object.entries( HOST_TRANSLATED_STRINGS );
 
 	it( "covers every string in the editor's own text domain", () => {
-		expect(
-			new Set( findHostDomainMsgids( join( rootDir, 'src' ) ) )
-		).toEqual( new Set( Object.values( HOST_TRANSLATED_STRINGS ) ) );
+		const { msgids } = findHostDomainCalls( join( rootDir, 'src' ) );
+
+		expect( new Set( msgids ) ).toEqual(
+			new Set( Object.values( HOST_TRANSLATED_STRINGS ) )
+		);
+	} );
+
+	// Host translations are registered by msgid alone, so a string with a
+	// context or plural forms could never be translated.
+	it( "uses only __() in the editor's own text domain", () => {
+		const { unsupported } = findHostDomainCalls( join( rootDir, 'src' ) );
+
+		expect( unsupported ).toEqual( [] );
 	} );
 
 	it( 'matches the English of the Android string resources', () => {
@@ -217,19 +227,23 @@ describe( 'HOST_TRANSLATED_STRINGS', () => {
 	} );
 } );
 
+// Argument position of the text domain in each `@wordpress/i18n` function.
+const DOMAIN_POSITIONS = { __: 1, _x: 2, _n: 3, _nx: 4 };
+
 /**
- * Collects the msgids the editor's source passes to `__()` with the
- * `gutenberg-kit` text domain.
+ * Collects the editor's calls in the `gutenberg-kit` text domain.
  *
  * @param {string} dir The source directory to search.
  *
- * @return {string[]} The msgids, one per call.
+ * @return {{msgids: string[], unsupported: string[]}} The msgids passed to
+ * `__()`, one per call, and the locations of calls through any other function.
  */
-function findHostDomainMsgids( dir ) {
+function findHostDomainCalls( dir ) {
 	const files = readdirSync( dir, { recursive: true } ).filter(
 		( path ) => /\.jsx?$/.test( path ) && ! /\.test\.jsx?$/.test( path )
 	);
 	const msgids = [];
+	const unsupported = [];
 
 	for ( const file of files ) {
 		const { program } = parseSync(
@@ -238,17 +252,24 @@ function findHostDomainMsgids( dir ) {
 		);
 		new Visitor( {
 			CallExpression( node ) {
-				const [ msgid, domain ] = node.arguments;
+				const { name } = node.callee;
 				if (
-					node.callee.type === 'Identifier' &&
-					node.callee.name === '__' &&
-					domain?.value === 'gutenberg-kit'
+					node.callee.type !== 'Identifier' ||
+					! Object.hasOwn( DOMAIN_POSITIONS, name ) ||
+					node.arguments[ DOMAIN_POSITIONS[ name ] ]?.value !==
+						'gutenberg-kit'
 				) {
-					msgids.push( msgid.value );
+					return;
+				}
+
+				if ( name === '__' ) {
+					msgids.push( node.arguments[ 0 ].value );
+				} else {
+					unsupported.push( `${ file }: ${ name }()` );
 				}
 			},
 		} ).visit( program );
 	}
 
-	return msgids;
+	return { msgids, unsupported };
 }
