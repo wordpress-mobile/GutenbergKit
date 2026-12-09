@@ -90,7 +90,7 @@ export default class EditorPage {
 	 */
 	async clickBlockAppender() {
 		await this.#page
-			.getByRole( 'button', { name: 'Add paragraph block' } )
+			.getByRole( 'button', { name: 'Add default block' } )
 			.click();
 	}
 

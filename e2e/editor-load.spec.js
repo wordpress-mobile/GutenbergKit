@@ -25,7 +25,7 @@ test.describe( 'Editor Load', () => {
 		).toBeVisible();
 
 		await expect(
-			page.getByRole( 'button', { name: 'Add paragraph block' } )
+			page.getByRole( 'button', { name: 'Add default block' } )
 		).toBeAttached();
 	} );
 

@@ -26,7 +26,9 @@ export default function DefaultBlockAppender() {
 
 	return (
 		<button
-			aria-label={ __( 'Add paragraph block', 'gutenberg-kit' ) }
+			// Matches the label of Gutenberg's own default block appender, which
+			// performs the same action and is already translated.
+			aria-label={ __( 'Add default block' ) }
 			onClick={ onAddParagraphBlock }
 			className="gutenberg-kit-default-block-appender"
 		></button>
