@@ -467,16 +467,14 @@ fun EditorScreen(
                                 return
                             }
                             val siteName = Uri.parse(configuration.siteURL).host ?: "your site"
-                            post {
-                                AlertDialog.Builder(context)
-                                    .setTitle("Demo Media Library")
-                                    .setMessage(SampleMediaLibrary.siteWarning(siteName))
-                                    .setNegativeButton("Cancel", null)
-                                    .setPositiveButton("Insert Samples") { _, _ ->
-                                        setMediaUploadAttachment(SampleMediaLibrary.mediaJson(config))
-                                    }
-                                    .show()
-                            }
+                            AlertDialog.Builder(context)
+                                .setTitle("Demo Media Library")
+                                .setMessage(SampleMediaLibrary.siteWarning(siteName))
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Insert Samples") { _, _ ->
+                                    setMediaUploadAttachment(SampleMediaLibrary.mediaJson(config))
+                                }
+                                .show()
                         }
                     })
                     if (enableNativeMediaUpload) {
