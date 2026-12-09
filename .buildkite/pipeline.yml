@@ -50,8 +50,10 @@ steps:
           tar -czf dist.tar.gz dist/
           buildkite-agent artifact upload dist.tar.gz
           # Shared so `check-translations` needs no second fetch, which
-          # risks rate limiting by translate.wordpress.org.
-          tar -czf translations.tar.gz src/translations/
+          # risks rate limiting by translate.wordpress.org. Archives only the
+          # bundles: the directory itself exists in the checkout, and
+          # extracting its entry as root fails to restore its owner.
+          tar -czf translations.tar.gz src/translations/*.json
           buildkite-agent artifact upload translations.tar.gz
       # The steps that only need Node run in a Node container on the Linux
       # `default` queue, which keeps them off the scarcer Mac agents.
