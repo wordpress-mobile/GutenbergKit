@@ -17,10 +17,11 @@ object SampleMediaLibrary {
     /**
      * Returns sample media for the request's first allowed type, as the JSON array
      * [GutenbergView.setMediaUploadAttachment] expects: two items when it allows
-     * multiple selection, otherwise one.
+     * multiple selection, otherwise one, or null when there's no sample of that type.
      */
-    fun mediaJson(config: GutenbergView.OpenMediaLibraryConfig): String {
+    fun mediaJson(config: GutenbergView.OpenMediaLibraryConfig): String? {
         val samples = samples(config.allowedTypes.firstOrNull() ?: MediaType.ANY)
+        if (samples.isEmpty()) return null
         val media = if (config.multiple) samples else samples.take(1)
         return JSONArray(media).toString()
     }
@@ -46,7 +47,9 @@ object SampleMediaLibrary {
             sample(9_000_006, "https://cldup.com/59IrU0WJtq.mp3", "audio", caption = "Summer presto again",
                 title = "Summer presto again"),
         )
-        MediaType.ANY, MediaType.OTHER -> listOf(
+        // The library reports file types it doesn't know, such as subtitles, as `OTHER`, so no sample matches.
+        MediaType.OTHER -> emptyList()
+        MediaType.ANY -> listOf(
             sample(9_000_007, "https://wordpress.org/latest.zip", "zip", caption = "WordPress latest version",
                 title = "WordPress.zip"),
             sample(9_000_008, "https://wordpress.org/latest.zip", "zip", caption = "WordPress latest version again",

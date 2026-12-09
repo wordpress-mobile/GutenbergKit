@@ -461,9 +461,14 @@ fun EditorScreen(
                     })
                     setOpenMediaLibraryListener(object : GutenbergView.OpenMediaLibraryListener {
                         override fun onOpenMediaLibrary(config: GutenbergView.OpenMediaLibraryConfig) {
+                            val mediaJson = SampleMediaLibrary.mediaJson(config)
+                            if (mediaJson == null) {
+                                Toast.makeText(context, "No sample media for this type", Toast.LENGTH_SHORT).show()
+                                return
+                            }
                             // The standalone editor saves nothing, so only site editors need the warning.
                             if (configuration.enableOfflineMode) {
-                                setMediaUploadAttachment(SampleMediaLibrary.mediaJson(config))
+                                setMediaUploadAttachment(mediaJson)
                                 return
                             }
                             val siteName = Uri.parse(configuration.siteURL).host ?: "your site"
@@ -472,7 +477,7 @@ fun EditorScreen(
                                 .setMessage(SampleMediaLibrary.siteWarning(siteName))
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Insert Samples") { _, _ ->
-                                    setMediaUploadAttachment(SampleMediaLibrary.mediaJson(config))
+                                    setMediaUploadAttachment(mediaJson)
                                 }
                                 .show()
                         }

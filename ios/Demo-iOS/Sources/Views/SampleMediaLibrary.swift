@@ -9,7 +9,8 @@ import GutenbergKit
 /// file's data. Very large sites can still have attachments with these IDs.
 enum SampleMediaLibrary {
     /// Returns sample media for the request's first allowed type: two items when
-    /// it allows multiple selection, otherwise one.
+    /// it allows multiple selection, otherwise one, or none when there's no
+    /// sample of that type.
     static func media(for config: OpenMediaLibraryAction) -> [MediaInfo] {
         let samples = samples(for: config.allowedTypes?.first ?? .any)
         return config.multiple ? samples : Array(samples.prefix(1))
@@ -43,7 +44,10 @@ enum SampleMediaLibrary {
                 MediaInfo(id: 9_000_005, url: "https://cldup.com/59IrU0WJtq.mp3", type: "audio", caption: "Summer presto", title: "Summer presto"),
                 MediaInfo(id: 9_000_006, url: "https://cldup.com/59IrU0WJtq.mp3", type: "audio", caption: "Summer presto again", title: "Summer presto again"),
             ]
-        case .other, .any:
+        case .other:
+            // `other` can stand for a specific file type, such as subtitles, that no sample matches.
+            return []
+        case .any:
             return [
                 MediaInfo(id: 9_000_007, url: "https://wordpress.org/latest.zip", type: "zip", caption: "WordPress latest version", title: "WordPress.zip"),
                 MediaInfo(id: 9_000_008, url: "https://wordpress.org/latest.zip", type: "zip", caption: "WordPress latest version again", title: "WordPress-copy.zip"),

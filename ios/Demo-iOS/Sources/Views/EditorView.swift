@@ -279,9 +279,20 @@ private struct _EditorView: UIViewControllerRepresentable {
         }
 
         func editor(_ viewController: EditorViewController, didRequestMediaFromSiteMediaLibrary config: OpenMediaLibraryAction) {
+            let media = SampleMediaLibrary.media(for: config)
+            guard !media.isEmpty else {
+                let alert = UIAlertController(
+                    title: "Demo Media Library",
+                    message: "No sample media for this type.",
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                viewController.present(alert, animated: true)
+                return
+            }
             // The standalone editor saves nothing, so only site editors need the warning.
             guard let siteName else {
-                insertSampleMedia(for: config, into: viewController)
+                insertSampleMedia(media, into: viewController)
                 return
             }
             let alert = UIAlertController(
@@ -292,13 +303,12 @@ private struct _EditorView: UIViewControllerRepresentable {
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
             alert.addAction(UIAlertAction(title: "Insert Samples", style: .default) { [weak self, weak viewController] _ in
                 guard let self, let viewController else { return }
-                insertSampleMedia(for: config, into: viewController)
+                insertSampleMedia(media, into: viewController)
             })
             viewController.present(alert, animated: true)
         }
 
-        private func insertSampleMedia(for config: OpenMediaLibraryAction, into viewController: EditorViewController) {
-            let media = SampleMediaLibrary.media(for: config)
+        private func insertSampleMedia(_ media: [MediaInfo], into viewController: EditorViewController) {
             guard let json = SampleMediaLibrary.json(for: media) else {
                 Logger.demo.error("Failed to encode the sample media")
                 return
