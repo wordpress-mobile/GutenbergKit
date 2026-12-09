@@ -19,7 +19,7 @@ let contextIdCounter = 0;
  * @typedef {Object} MediaUploadConfig
  * @property {(media: Object|Object[]) => void} onSelect         Callback function to handle the selected media.
  * @property {string[]}                         [allowedTypes]   Comma-separated list of media types to allow.
- * @property {boolean}                          [multiple=false] Flag to indicate if multiple media items can be selected.
+ * @property {boolean|'add'}                    [multiple=false] Flag to indicate if multiple media items can be selected.
  * @property {number|number[]}                  [value]          The context's currently selected media.
  */
 
@@ -59,7 +59,10 @@ function MediaUpload( { render, ...config } ) {
  * @return {{open: ()=>void}} An object containing a function to open the Media Library.
  */
 function useNativeMediaLibrary( { onSelect, ...config } ) {
-	const { allowedTypes, multiple = false, value } = config;
+	const { allowedTypes, value } = config;
+	// The native bridges expect a boolean, but blocks like Playlist pass `'add'`,
+	// which permits multiple selections just like `true`.
+	const multiple = !! config.multiple;
 	const contextIdRef = useRef( null );
 	// Stored as ref to avoid recreating a new context ID on every render, which
 	// can lead to stale callbacks.

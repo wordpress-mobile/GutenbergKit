@@ -150,6 +150,41 @@ describe( 'useMediaUpload', () => {
 		);
 	} );
 
+	it( 'should send multiple="add" to the native media library as a boolean', async () => {
+		let MediaUploadComponent;
+		addFilter.mockImplementation( ( name, namespace, callback ) => {
+			MediaUploadComponent = callback();
+		} );
+		const onSelect = vi.fn();
+		let openPicker;
+
+		renderHook( () => useMediaUpload() );
+		render(
+			<MediaUploadComponent
+				render={ ( { open } ) => {
+					openPicker = open;
+					return null;
+				} }
+				onSelect={ onSelect }
+				multiple="add"
+			/>
+		);
+
+		await waitFor( () => {
+			openPicker();
+		} );
+
+		const config = openMediaLibrary.mock.calls[ 0 ][ 0 ];
+		expect( config.multiple ).toBe( true );
+
+		window.editor.setMediaUploadAttachment(
+			[ 'track-1', 'track-2' ],
+			config.contextId
+		);
+
+		expect( onSelect ).toHaveBeenCalledWith( [ 'track-1', 'track-2' ] );
+	} );
+
 	describe( 'Context ID routing for multiple MediaPlaceholder instances', () => {
 		it( 'should route media to the correct callback when multiple instances exist', async () => {
 			let MediaUploadComponent;
