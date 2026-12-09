@@ -250,6 +250,16 @@ struct GBKitGlobalTests: MakesTestFixtures {
     #expect(!global.post.content.contains("<"))
   }
 
+  @Test("gives the page the host's translations of its strings")
+  func mapsHostTranslations() throws {
+    let global = try GBKitGlobal(
+      configuration: makeConfiguration(),
+      dependencies: makeDependencies(),
+      hostTranslations: ["offlineIndicator": "Offline arbeiten"]
+    )
+    #expect(try global.toString().contains(#""hostTranslations":{"offlineIndicator":"Offline arbeiten"}"#))
+  }
+
   // MARK: - toString()
 
   @Test("toString produces valid JSON")

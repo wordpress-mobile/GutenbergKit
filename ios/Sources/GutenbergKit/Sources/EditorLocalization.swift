@@ -42,6 +42,16 @@ public enum EditorLocalizableString {
     case editorCrashedDescription
 
     case editorCrashedReload
+
+    // MARK: - Web Editor
+
+    // Rendered by the web editor, which receives them through `GBKitGlobal`.
+    case offlineIndicator
+    case loadErrorTitle
+    case loadErrorMessage
+    case loadErrorDetails
+    case pluginsLoadFailed
+    case videoPressSettingsUnsupported
 }
 
 /// Provides localized strings for the editor.
@@ -276,6 +286,48 @@ public final class EditorLocalization {
                 value: "Reload Editor",
                 comment: "Button title to reload the editor after it crashes"
             )
+        case .offlineIndicator:
+            NSLocalizedString(
+                "editor.web.offlineIndicator",
+                bundle: bundle,
+                value: "Working Offline",
+                comment: "Banner shown above the editor while the device is offline"
+            )
+        case .loadErrorTitle:
+            NSLocalizedString(
+                "editor.web.loadErrorTitle",
+                bundle: bundle,
+                value: "Editor load error",
+                comment: "Heading shown in place of the editor when it fails to load"
+            )
+        case .loadErrorMessage:
+            NSLocalizedString(
+                "editor.web.loadErrorMessage",
+                bundle: bundle,
+                value: "Sorry, loading the editor failed. Please try again.",
+                comment: "Message shown in place of the editor when it fails to load"
+            )
+        case .loadErrorDetails:
+            NSLocalizedString(
+                "editor.web.loadErrorDetails",
+                bundle: bundle,
+                value: "Tap to view error details",
+                comment: "Label of a disclosure that reveals technical details after the editor fails to load"
+            )
+        case .pluginsLoadFailed:
+            NSLocalizedString(
+                "editor.web.pluginsLoadFailed",
+                bundle: bundle,
+                value: "Loading plugins failed, using default editor configuration.",
+                comment: "Notice shown when the site's editor plugins fail to load and the editor continues without them"
+            )
+        case .videoPressSettingsUnsupported:
+            NSLocalizedString(
+                "editor.web.videoPressSettingsUnsupported",
+                bundle: bundle,
+                value: "Editing VideoPress settings is not yet supported in the app. To make changes, edit the post on the web.",
+                comment: "Notice shown in a VideoPress block's settings, which the app cannot edit"
+            )
         }
     }
 
@@ -312,6 +364,23 @@ public final class EditorLocalization {
         // A second unpositioned placeholder reads a missing argument, and mixing
         // the two styles is undefined.
         return unpositioned == 0 || (unpositioned == 1 && positional == 0)
+    }
+
+    /// The strings the web editor renders, keyed as it reads them from
+    /// `GBKitGlobal.hostTranslations`.
+    ///
+    /// Translated like every other string, so a host's ``localize`` override
+    /// and its strings files both apply to the web editor too.
+    @MainActor
+    static func webStrings() -> [String: String] {
+        [
+            "offlineIndicator": self[.offlineIndicator],
+            "loadErrorTitle": self[.loadErrorTitle],
+            "loadErrorMessage": self[.loadErrorMessage],
+            "loadErrorDetails": self[.loadErrorDetails],
+            "pluginsLoadFailed": self[.pluginsLoadFailed],
+            "videoPressSettingsUnsupported": self[.videoPressSettingsUnsupported],
+        ]
     }
 
     /// Convenience subscript for accessing localized strings.

@@ -80,6 +80,33 @@ struct EditorLocalizationTests {
         }
     }
 
+    /// The web editor reads these by key, so a translation under any other key
+    /// would never render.
+    @Test
+    func webStringsAreTranslatedLikeTheRest() {
+        withLocalization {
+            EditorLocalization.localize = { key in
+                switch key {
+                case .offlineIndicator: "Offline arbeiten"
+                default: nil
+                }
+            }
+
+            let strings = EditorLocalization.webStrings()
+
+            #expect(strings["offlineIndicator"] == "Offline arbeiten")
+            #expect(strings["loadErrorTitle"] == "Editor load error")
+            #expect(Set(strings.keys) == [
+                "offlineIndicator",
+                "loadErrorTitle",
+                "loadErrorMessage",
+                "loadErrorDetails",
+                "pluginsLoadFailed",
+                "videoPressSettingsUnsupported",
+            ])
+        }
+    }
+
     @Test
     func subscriptUsesTheDefaultsWithoutAHostOverride() {
         withLocalization {
