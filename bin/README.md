@@ -114,7 +114,7 @@ make check-wp-packages
 
 ### `check-translation-strings.js`
 
-Fails when a translatable string without a text domain has no translation in the fetched Gutenberg bundles. The editor loads only Gutenberg's translations, so such a string is translated only while Gutenberg has the exact same string; when Gutenberg rewords one, the editor's copy silently renders in English. Strings in other text domains are skipped.
+Fails when a translatable string without a text domain is not one of Gutenberg's strings. The editor loads only Gutenberg's translations, so such a string is translated only while Gutenberg has the exact same string; when Gutenberg rewords one, the editor's copy silently renders in English. Strings in other text domains are skipped. A match confirms the string is in Gutenberg's translation project, not that every locale has translated it yet.
 
 The check reads the bundles `fetch-translations` downloads into `src/translations/`, and fails if there are none. In CI, it runs as a separate, non-required step using the build step's bundles: they come from Gutenberg's development project, so a Gutenberg rewording can fail it on unrelated pull requests, which should see the failure without being blocked by it.
 

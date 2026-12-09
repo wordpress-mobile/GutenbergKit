@@ -300,7 +300,7 @@ check-wp-packages: ## Fail if any @wordpress package is installed more than once
 # depend on it: CI restores them from the build step's artifact, and a silent
 # refetch there would hide a missing artifact.
 .PHONY: check-translations
-check-translations: install-web-deps ## Fail if a string without a text domain lacks Gutenberg translations
+check-translations: install-web-deps ## Fail if a string without a text domain no longer matches a Gutenberg string
 	@echo "+++ :earth_americas: Checking translation strings"
 	npm run check:translations
 

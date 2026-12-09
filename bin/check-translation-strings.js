@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Fail when a translatable string in the editor's source has no translation
- * in the fetched Gutenberg bundles.
+ * Fail when a translatable string in the editor's source is not one of
+ * Gutenberg's strings.
  *
  * The editor loads only Gutenberg's translations, so a string without a text
  * domain is translated only while Gutenberg has the exact same string. When
@@ -10,8 +10,9 @@
  * check surfaces that. Strings in other text domains are not looked up in these
  * bundles, so they are skipped.
  *
- * A string counts as translated when any locale translates it, since bundles
- * omit the strings their locale has not translated yet.
+ * Every bundle lists all of Gutenberg's strings, translated or not, so a match
+ * confirms the string is in Gutenberg's translation project rather than that a
+ * locale has translated it yet.
  */
 import { readdirSync, readFileSync } from 'fs';
 import { dirname, join, relative } from 'path';
@@ -39,13 +40,13 @@ const CONTEXT_SEPARATOR = '\u0004';
 process.exitCode = checkTranslationStrings();
 
 /**
- * Reports the default-domain strings no fetched bundle translates.
+ * Reports the default-domain strings that are not Gutenberg's.
  *
  * @return {number} The process exit code.
  */
 function checkTranslationStrings() {
-	const translatedKeys = loadTranslatedKeys();
-	if ( translatedKeys.size === 0 ) {
+	const gutenbergKeys = loadGutenbergKeys();
+	if ( gutenbergKeys.size === 0 ) {
 		error(
 			'No translation bundles found in src/translations. Run `make fetch-translations` first.'
 		);
@@ -56,18 +57,18 @@ function checkTranslationStrings() {
 		.flatMap( extractStrings )
 		.filter( ( string ) => string.unreadable || string.isDefaultDomain );
 	const problems = strings.filter(
-		( string ) => string.unreadable || ! translatedKeys.has( string.key )
+		( string ) => string.unreadable || ! gutenbergKeys.has( string.key )
 	);
 
 	if ( problems.length === 0 ) {
 		info(
-			`All ${ strings.length } translatable strings without a text domain have Gutenberg translations.`
+			`All ${ strings.length } translatable strings without a text domain match Gutenberg strings.`
 		);
 		return 0;
 	}
 
 	error(
-		`${ problems.length } translatable string(s) have no Gutenberg translation:`
+		`${ problems.length } translatable string(s) do not match a Gutenberg string:`
 	);
 	for ( const { location, key, unreadable } of problems ) {
 		error(
@@ -83,12 +84,11 @@ function checkTranslationStrings() {
 }
 
 /**
- * Collects the keys every fetched bundle translates.
+ * Collects the keys of Gutenberg's strings from the fetched bundles.
  *
- * @return {Set<string>} Translated keys, each a msgid optionally prefixed by its
- * context.
+ * @return {Set<string>} Keys, each a msgid optionally prefixed by its context.
  */
-function loadTranslatedKeys() {
+function loadGutenbergKeys() {
 	const keys = new Set();
 	let bundleNames = [];
 	try {
