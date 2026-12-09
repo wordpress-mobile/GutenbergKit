@@ -52,16 +52,21 @@ public enum EditorLocalizableString {
 /// let text = EditorLocalization[.showMore]
 /// ```
 public final class EditorLocalization {
-    /// This is designed to be overridden by the host app to provide translations.
+    /// Translates the editor's strings.
     ///
-    /// Return `nil` for keys the host does not translate; the editor renders its
-    /// own string for those and reports the gap. See
-    /// ``reportsMissingTranslations``.
+    /// By default, strings are looked up in the host app's bundle under keys such
+    /// as `editor.blockInserter.showMore`, falling back to English. A host that
+    /// extracts the editor's `NSLocalizedString` calls into its own strings files
+    /// translates the editor without assigning this.
+    ///
+    /// Assign it only to translate through another mechanism. Return `nil` for
+    /// keys the host does not translate; the editor renders its own string for
+    /// those and reports the gap. See ``reportsMissingTranslations``.
     ///
     /// ```swift
     /// EditorLocalization.localize = { key in
     ///     switch key {
-    ///     case .showMore: NSLocalizedString("editor.blockInserter.showMore", ...)
+    ///     case .showMore: hostTranslations.showMore
     ///     // ...keys the host translates.
     ///     @unknown default: nil
     ///     }
@@ -99,35 +104,193 @@ public final class EditorLocalization {
         initialState: []
     )
 
-    /// The editor's untranslated strings.
-    private static func defaultString(
-        for key: EditorLocalizableString
+    /// The editor's strings, translated by `bundle` when it carries them and
+    /// otherwise in English.
+    ///
+    /// Looked up in the host app's bundle by default, the way Android library
+    /// resources are overridden by the app's own: a host that extracts these
+    /// calls into its strings files translates the editor without assigning
+    /// ``localize``. Each call stays a literal `NSLocalizedString` so `genstrings`
+    /// can extract it.
+    ///
+    /// - Parameter bundle: Where to look for translations. Changing the default
+    ///   to `.module` would make the editor use translations it ships itself.
+    static func defaultString(
+        for key: EditorLocalizableString,
+        in bundle: Bundle = .main
     ) -> String {
         switch key {
-        case .showMore: "Show More"
-        case .showLess: "Show Less"
-        case .search: "Search"
-        case .insertBlock: "Insert Block"
-        case .failedToInsertMedia: "Failed to insert media"
-        case .someMediaFailedToInsert: "Some media could not be inserted"
-        case .failedToLoadSelectedMedia: "The selected media could not be loaded. It may not be fully downloaded to this device."
+        case .showMore:
+            NSLocalizedString(
+                "editor.blockInserter.showMore",
+                bundle: bundle,
+                value: "Show More",
+                comment: "Button title to expand and show more blocks"
+            )
+        case .showLess:
+            NSLocalizedString(
+                "editor.blockInserter.showLess",
+                bundle: bundle,
+                value: "Show Less",
+                comment: "Button title to collapse and show fewer blocks"
+            )
+        case .search:
+            NSLocalizedString(
+                "editor.blockInserter.search",
+                bundle: bundle,
+                value: "Search",
+                comment: "Placeholder text for block search field"
+            )
+        case .insertBlock:
+            NSLocalizedString(
+                "editor.blockInserter.insertBlock",
+                bundle: bundle,
+                value: "Insert Block",
+                comment: "Context menu action to insert a block"
+            )
+        case .failedToInsertMedia:
+            NSLocalizedString(
+                "editor.media.failedToInsert",
+                bundle: bundle,
+                value: "Failed to insert media",
+                comment: "Error message when media insertion fails"
+            )
+        case .someMediaFailedToInsert:
+            NSLocalizedString(
+                "editor.media.someFailedToInsert",
+                bundle: bundle,
+                value: "Some media could not be inserted",
+                comment: "Error message when some, but not all, of the media picked in the block inserter fails to insert"
+            )
+        case .failedToLoadSelectedMedia:
+            NSLocalizedString(
+                "editor.media.failedToLoadSelected",
+                bundle: bundle,
+                value: "The selected media could not be loaded. It may not be fully downloaded to this device.",
+                comment: "Error message when media picked in the block inserter cannot be loaded, e.g. an iCloud photo"
+            )
         case .someSelectedMediaFailedToLoad(let count):
-            count == 1
-                ? "1 item could not be loaded and was skipped. It may not be fully downloaded to this device."
-                : "\(count) items could not be loaded and were skipped. They may not be fully downloaded to this device."
-        case .failedToProcessCapturedMedia: "The captured media could not be processed."
-        case .ok: "OK"
-        case .patterns: "Patterns"
-        case .noPatternsFound: "No Patterns Found"
-        case .insertPattern: "Insert Pattern"
-        case .patternsCategoryUncategorized: "Uncategorized"
-        case .patternsCategoryAll: "All"
-        case .patternsCount(let count): count == 1 ? "1 pattern" : "\(count) patterns"
-        case .loadingEditor: "Loading Editor"
-        case .editorError: "Editor Error"
-        case .editorCrashedTitle: "The editor stopped working"
-        case .editorCrashedDescription: "Reload the editor to continue editing."
-        case .editorCrashedReload: "Reload Editor"
+            if count == 1 {
+                NSLocalizedString(
+                    "editor.media.someSelectedFailedToLoad.singular",
+                    bundle: bundle,
+                    value: "1 item could not be loaded and was skipped. It may not be fully downloaded to this device.",
+                    comment: "Error message when one of several media items picked in the block inserter cannot be loaded, e.g. an iCloud photo"
+                )
+            } else {
+                String(
+                    format: NSLocalizedString(
+                        "editor.media.someSelectedFailedToLoad.plural",
+                        bundle: bundle,
+                        value: "%1$d items could not be loaded and were skipped. They may not be fully downloaded to this device.",
+                        comment: "Error message when some of the media items picked in the block inserter cannot be loaded, e.g. iCloud photos. %1$d is a placeholder for the number of items."
+                    ),
+                    count
+                )
+            }
+        case .failedToProcessCapturedMedia:
+            NSLocalizedString(
+                "editor.media.failedToProcessCaptured",
+                bundle: bundle,
+                value: "The captured media could not be processed.",
+                comment: "Error message when a photo or video taken with the camera from the block inserter cannot be processed"
+            )
+        case .ok:
+            NSLocalizedString(
+                "editor.common.ok",
+                bundle: bundle,
+                value: "OK",
+                comment: "Button title to dismiss an alert in the editor"
+            )
+        case .patterns:
+            NSLocalizedString(
+                "editor.patterns.title",
+                bundle: bundle,
+                value: "Patterns",
+                comment: "Navigation title for patterns view"
+            )
+        case .noPatternsFound:
+            NSLocalizedString(
+                "editor.patterns.noPatternsFound",
+                bundle: bundle,
+                value: "No Patterns Found",
+                comment: "Title shown when no patterns match the search"
+            )
+        case .insertPattern:
+            NSLocalizedString(
+                "editor.patterns.insertPattern",
+                bundle: bundle,
+                value: "Insert Pattern",
+                comment: "Context menu action to insert a pattern"
+            )
+        case .patternsCategoryUncategorized:
+            NSLocalizedString(
+                "editor.patterns.uncategorized",
+                bundle: bundle,
+                value: "Uncategorized",
+                comment: "Category name for patterns without a category"
+            )
+        case .patternsCategoryAll:
+            NSLocalizedString(
+                "editor.patterns.all",
+                bundle: bundle,
+                value: "All",
+                comment: "Category name for section showing all patterns"
+            )
+        case .patternsCount(let count):
+            if count == 1 {
+                NSLocalizedString(
+                    "editor.patterns.count.singular",
+                    bundle: bundle,
+                    value: "1 pattern",
+                    comment: "Singular label displaying the number of patterns in a category"
+                )
+            } else {
+                String(
+                    format: NSLocalizedString(
+                        "editor.patterns.count.plural",
+                        bundle: bundle,
+                        value: "%1$d patterns",
+                        comment: "Plural label displaying the number of patterns in a category. %1$d is a placeholder for the number of patterns."
+                    ),
+                    count
+                )
+            }
+        case .loadingEditor:
+            NSLocalizedString(
+                "editor.loading.title",
+                bundle: bundle,
+                value: "Loading Editor",
+                comment: "Text shown while the editor is loading"
+            )
+        case .editorError:
+            NSLocalizedString(
+                "editor.error.title",
+                bundle: bundle,
+                value: "Editor Error",
+                comment: "Title shown when the editor encounters an error"
+            )
+        case .editorCrashedTitle:
+            NSLocalizedString(
+                "editor.crashed.title",
+                bundle: bundle,
+                value: "The editor stopped working",
+                comment: "Title shown over the editor after it crashes"
+            )
+        case .editorCrashedDescription:
+            NSLocalizedString(
+                "editor.crashed.description",
+                bundle: bundle,
+                value: "Reload the editor to continue editing.",
+                comment: "Message shown over the editor after it crashes, above a button to reload it"
+            )
+        case .editorCrashedReload:
+            NSLocalizedString(
+                "editor.crashed.reload",
+                bundle: bundle,
+                value: "Reload Editor",
+                comment: "Button title to reload the editor after it crashes"
+            )
         }
     }
 
