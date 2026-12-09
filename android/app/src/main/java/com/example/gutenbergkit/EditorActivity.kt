@@ -458,6 +458,11 @@ fun EditorScreen(
                             return latestContent
                         }
                     })
+                    setOpenMediaLibraryListener(object : GutenbergView.OpenMediaLibraryListener {
+                        override fun onOpenMediaLibrary(config: GutenbergView.OpenMediaLibraryConfig) {
+                            setMediaUploadAttachment(SampleMediaLibrary.mediaJson(config))
+                        }
+                    })
                     if (enableNativeMediaUpload) {
                         mediaProcessor = DemoMediaProcessor()
                     }
