@@ -378,7 +378,9 @@ public final class EditorLocalization {
     /// `GBKitGlobal.hostTranslations`.
     ///
     /// Translated like every other string, so a host's ``localize`` override
-    /// and its strings files both apply to the web editor too.
+    /// and its strings files both apply to the web editor too. Like the other
+    /// native strings, they follow the app's language rather than
+    /// `EditorConfiguration.locale`, which selects Gutenberg's translations.
     @MainActor
     static func webStrings() -> [String: String] {
         [

@@ -7,7 +7,10 @@ import android.content.Context
  * [org.wordpress.gutenberg.model.GBKitGlobal.hostTranslations].
  *
  * Declared as resources like the rest of the library's strings, so host apps
- * that merge those into their own translate the web editor too.
+ * that merge those into their own translate the web editor too. Like the other
+ * native strings, they follow the app's language rather than
+ * [org.wordpress.gutenberg.model.EditorConfiguration.locale], which selects
+ * Gutenberg's translations.
  */
 internal object WebEditorStrings {
     private val resources = mapOf(
