@@ -4,8 +4,9 @@ import GutenbergKit
 /// Stands in for a host app's site media library by returning sample media, so
 /// blocks' "Media Library" buttons can be tested without a real picker.
 ///
-/// The sample IDs sit far above any real site's attachment IDs, so blocks that
-/// look up an attachment by ID find nothing instead of another file's data.
+/// The sample IDs sit far above typical test sites' attachment IDs, so blocks
+/// that look up an attachment by ID likely find nothing instead of another
+/// file's data. Very large sites can still have attachments with these IDs.
 enum SampleMediaLibrary {
     /// Returns sample media for the request's first allowed type: two items when
     /// it allows multiple selection, otherwise one.
