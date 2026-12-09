@@ -98,6 +98,7 @@ struct EditorLocalizationTests {
             #expect(strings["loadErrorTitle"] == "Editor load error")
             #expect(Set(strings.keys) == [
                 "offlineIndicator",
+                "offlineAnnouncement",
                 "loadErrorTitle",
                 "loadErrorMessage",
                 "loadErrorDetails",

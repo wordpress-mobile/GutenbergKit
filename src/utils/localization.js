@@ -36,6 +36,7 @@ const HOST_TEXT_DOMAIN = 'gutenberg-kit';
  */
 export const HOST_TRANSLATED_STRINGS = {
 	offlineIndicator: 'Working Offline',
+	offlineAnnouncement: 'Network connection lost, working offline',
 	loadErrorTitle: 'Editor load error',
 	loadErrorMessage: 'Sorry, loading the editor failed. Please try again.',
 	loadErrorDetails: 'Tap to view error details',

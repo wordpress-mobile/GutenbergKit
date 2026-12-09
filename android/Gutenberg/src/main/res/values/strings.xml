@@ -30,6 +30,7 @@
 
     <!-- Web editor: rendered by the web editor, which receives them through GBKitGlobal -->
     <string name="gbk_web_offline_indicator">Working Offline</string>
+    <string name="gbk_web_offline_announcement">Network connection lost, working offline</string>
     <string name="gbk_web_load_error_title">Editor load error</string>
     <string name="gbk_web_load_error_message">Sorry, loading the editor failed. Please try again.</string>
     <string name="gbk_web_load_error_details">Tap to view error details</string>

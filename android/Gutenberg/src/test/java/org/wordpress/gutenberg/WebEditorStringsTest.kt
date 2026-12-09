@@ -17,6 +17,7 @@ class WebEditorStringsTest {
         assertEquals(
             setOf(
                 "offlineIndicator",
+                "offlineAnnouncement",
                 "loadErrorTitle",
                 "loadErrorMessage",
                 "loadErrorDetails",

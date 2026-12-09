@@ -47,6 +47,7 @@ public enum EditorLocalizableString {
 
     // Rendered by the web editor, which receives them through `GBKitGlobal`.
     case offlineIndicator
+    case offlineAnnouncement
     case loadErrorTitle
     case loadErrorMessage
     case loadErrorDetails
@@ -293,6 +294,13 @@ public final class EditorLocalization {
                 value: "Working Offline",
                 comment: "Banner shown above the editor while the device is offline"
             )
+        case .offlineAnnouncement:
+            NSLocalizedString(
+                "editor.web.offlineAnnouncement",
+                bundle: bundle,
+                value: "Network connection lost, working offline",
+                comment: "Screen reader announcement when the device goes offline and editing continues"
+            )
         case .loadErrorTitle:
             NSLocalizedString(
                 "editor.web.loadErrorTitle",
@@ -375,6 +383,7 @@ public final class EditorLocalization {
     static func webStrings() -> [String: String] {
         [
             "offlineIndicator": self[.offlineIndicator],
+            "offlineAnnouncement": self[.offlineAnnouncement],
             "loadErrorTitle": self[.loadErrorTitle],
             "loadErrorMessage": self[.loadErrorMessage],
             "loadErrorDetails": self[.loadErrorDetails],

@@ -12,6 +12,7 @@ import android.content.Context
 internal object WebEditorStrings {
     private val resources = mapOf(
         "offlineIndicator" to R.string.gbk_web_offline_indicator,
+        "offlineAnnouncement" to R.string.gbk_web_offline_announcement,
         "loadErrorTitle" to R.string.gbk_web_load_error_title,
         "loadErrorMessage" to R.string.gbk_web_load_error_message,
         "loadErrorDetails" to R.string.gbk_web_load_error_details,
