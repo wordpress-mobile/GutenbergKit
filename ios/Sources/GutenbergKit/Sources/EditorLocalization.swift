@@ -1,5 +1,4 @@
 import Foundation
-import OSLog
 
 /// Enum representing all localizable strings in the editor.
 public enum EditorLocalizableString {
@@ -60,8 +59,7 @@ public final class EditorLocalization {
     /// translates the editor without assigning this.
     ///
     /// Assign it only to translate through another mechanism. Return `nil` for
-    /// keys the host does not translate; the editor renders its own string for
-    /// those and reports the gap. See ``reportsMissingTranslations``.
+    /// keys the host does not translate; those fall back to the default lookup.
     ///
     /// ```swift
     /// EditorLocalization.localize = { key in
@@ -74,8 +72,8 @@ public final class EditorLocalization {
     /// ```
     ///
     /// Declining rather than switching exhaustively keeps the host compiling
-    /// when the editor adds a string: the new key renders untranslated instead
-    /// of breaking the build. `@unknown default` rather than a plain `default`
+    /// when the editor adds a string: the new key falls back to the default
+    /// lookup instead of breaking the build. `@unknown default` rather than a plain `default`
     /// so a host that covers every case today still compiles without a
     /// "default will never be executed" warning.
     ///
@@ -86,23 +84,11 @@ public final class EditorLocalization {
         defaultString(for: key)
     }
 
-    /// Whether falling back to a default string is reported to the system log.
-    ///
-    /// Enabled by default so a host that misses a translation finds out without
-    /// having to opt in. Set to `false` in apps that render the editor's own
-    /// strings deliberately, where every fallback is expected and the reports
-    /// are noise.
-    ///
-    /// Set this once during app setup, before presenting an editor. It is
-    /// deliberately unsynchronized, so toggling it while an editor is on screen
-    /// may cost a stray report or drop one.
+    /// Has no effect. A key ``localize`` declines now falls back to the host
+    /// app's bundle, which may translate it, so declining no longer means the
+    /// translation is missing.
+    @available(*, deprecated, message: "Missing translations are no longer reported.")
     public nonisolated(unsafe) static var reportsMissingTranslations = true
-
-    /// Keys already reported, so each is logged once. Guarded rather than
-    /// `nonisolated(unsafe)` because `Set` is not safe to mutate concurrently.
-    private static let reportedKeys = OSAllocatedUnfairLock<Set<String>>(
-        initialState: []
-    )
 
     /// The editor's strings, translated by `bundle` when it carries them and
     /// otherwise in English.
@@ -294,58 +280,11 @@ public final class EditorLocalization {
         }
     }
 
-    /// Reports a missing translation the first time each key falls back.
-    ///
-    /// Every call site sits inside a SwiftUI `body`, which re-evaluates on each
-    /// render pass, so logging unconditionally would write an entry per row per
-    /// frame while a list scrolls. Reporting once per key tells the integrator
-    /// the same thing without the volume.
-    private static func reportMissingTranslation(
-        for key: EditorLocalizableString
-    ) {
-        guard reportsMissingTranslations else { return }
-
-        // Associated values distinguish cases that share a translation:
-        // `patternsCount(3)` and `patternsCount(7)` are one missing string.
-        let name = String(String(describing: key).prefix { $0 != "(" })
-
-        guard reportedKeys.withLock({ $0.insert(name).inserted }) else { return }
-
-        // Logged through `OSLog` rather than `EditorLogger`, which reaches only
-        // hosts that install a logger and raise the log level. This message is
-        // for whoever integrates the library, and the hosts most likely to miss
-        // a translation are the ones least likely to have configured logging.
-        //
-        // Logged at `notice` rather than `debug` so it persists to the log
-        // store. `debug` is held in an in-memory buffer that requires enabling
-        // debug logging for the subsystem to read, which defeats the point of
-        // reporting something the host is unaware of.
-        Logger.localization.notice(
-            "Missing host translation for \(name, privacy: .public), using the editor default."
-        )
-    }
-
     /// Convenience subscript for accessing localized strings.
     ///
-    /// Falls back to the editor's own string when the host declines a key, and
-    /// reports the gap.
+    /// Falls back to the default lookup when the host declines a key.
     @MainActor
     public static subscript(key: EditorLocalizableString) -> String {
-        if let translation = localize(key) {
-            return translation
-        }
-
-        // Only a host returning `nil` reaches here. The default closure answers
-        // every key, so reads before a host installs one are not reported.
-        reportMissingTranslation(for: key)
-
-        return defaultString(for: key)
-    }
-
-    /// Clears the record of which keys have already been reported so tests do
-    /// not leak state into each other.
-    static func resetMissingTranslationReportingForTesting() {
-        reportsMissingTranslations = true
-        reportedKeys.withLock { $0.removeAll() }
+        localize(key) ?? defaultString(for: key)
     }
 }
