@@ -26,6 +26,7 @@
 		"dev": "vite --host",
 		"dev:force": "vite --host --force",
 		"build": "vite --emptyOutDir build",
+		"check:translations": "node bin/check-translation-strings.js",
 		"check:wp-packages": "node bin/check-wordpress-package-duplicates.js",
 		"fetch-translations": "node bin/fetch-translations.js",
 		"format": "prettier --write . --log-level warn",

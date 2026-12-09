@@ -49,6 +49,10 @@ steps:
           make build REFRESH_JS_BUILD=1
           tar -czf dist.tar.gz dist/
           buildkite-agent artifact upload dist.tar.gz
+          # Shared so `check-translations` needs no second fetch, which
+          # risks rate limiting by translate.wordpress.org.
+          tar -czf translations.tar.gz src/translations/
+          buildkite-agent artifact upload translations.tar.gz
       # The steps that only need Node run in a Node container on the Linux
       # `default` queue, which keeps them off the scarcer Mac agents.
       agents:
@@ -90,6 +94,27 @@ steps:
           - github_commit_status:
                 context: 'Check @wordpress Package Versions'
       command: make check-wp-packages
+      agents:
+          queue: default
+      plugins: *node_plugins
+
+    # Deliberately not a required check, and no step depends on it: the
+    # bundles come from Gutenberg's development project, so a Gutenberg
+    # rewording fails this on unrelated PRs, which should see it, not be
+    # blocked by it.
+    - label: ':javascript: Check Translation Strings'
+      key: check-translations
+      notify:
+          - github_commit_status:
+                context: 'Check Translation Strings'
+      depends_on: build
+      command: |
+          set -euo pipefail
+          buildkite-agent artifact download translations.tar.gz .
+          tar -xzf translations.tar.gz
+          make install-web-deps
+          echo "+++ :earth_americas: Check Translation Strings"
+          make check-translations
       agents:
           queue: default
       plugins: *node_plugins

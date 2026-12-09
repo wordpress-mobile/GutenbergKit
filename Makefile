@@ -296,6 +296,13 @@ lint-web: install-web-deps ## Lint JavaScript code with ESLint and check formatt
 check-wp-packages: ## Fail if any @wordpress package is installed more than once
 	npm run check:wp-packages
 
+# Requires the bundles `fetch-translations` downloads, but deliberately does not
+# depend on it: CI restores them from the build step's artifact, and a silent
+# refetch there would hide a missing artifact.
+.PHONY: check-translations
+check-translations: install-web-deps ## Fail if a string without a text domain lacks Gutenberg translations
+	npm run check:translations
+
 .PHONY: lint-web-fix
 lint-web-fix: install-web-deps ## Lint and auto-fix JavaScript code with ESLint and format with Prettier
 	npm run lint:js:fix

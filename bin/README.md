@@ -111,3 +111,17 @@ An entry is a deliberate exception rather than a fix, and is warranted when the 
 ```bash
 make check-wp-packages
 ```
+
+### `check-translation-strings.js`
+
+Fails when a translatable string without a text domain has no translation in the fetched Gutenberg bundles. The editor loads only Gutenberg's translations, so such a string is translated only while Gutenberg has the exact same string; when Gutenberg rewords one, the editor's copy silently renders in English. Strings in other text domains are skipped.
+
+The check reads the bundles `fetch-translations` downloads into `src/translations/`, and fails if there are none. In CI, it runs as a separate, non-required step using the build step's bundles: they come from Gutenberg's development project, so a Gutenberg rewording can fail it on unrelated pull requests, which should see the failure without being blocked by it.
+
+To fix a failure, match the wording of an existing Gutenberg string, or move the string to a text domain the editor translates.
+
+#### Usage
+
+```bash
+make check-translations
+```
