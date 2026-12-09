@@ -237,6 +237,16 @@ export default class EditorPage {
 	}
 
 	/**
+	 * Open the "Align block" dropdown for the selected block.
+	 *
+	 * @return {Promise<import('@playwright/test').Locator>} The alignment menu.
+	 */
+	async openBlockAlignment() {
+		await this.#page.getByRole( 'button', { name: 'Align block' } ).click();
+		return this.#page.getByRole( 'menu', { name: 'Align block' } );
+	}
+
+	/**
 	 * Open the block settings popover (the "Block Settings" cog in the toolbar).
 	 *
 	 * The popover is only available when a block is selected.
