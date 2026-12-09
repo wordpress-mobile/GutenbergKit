@@ -49,13 +49,15 @@ export default class EditorErrorBoundary extends Component {
 			return this.props.children;
 		}
 
-		// Shows `@wordpress/editor`'s fallback message and styles. Its copy buttons
-		// are omitted: the post content is cleared once the editor unmounts, and
-		// the error is already logged to the host.
+		// Uses `@wordpress/editor`'s styles and a message Gutenberg already
+		// translates. Its copy buttons are omitted: the post content is cleared
+		// once the editor unmounts, and the error is already logged to the host.
 		return (
 			<div className="editor-error-boundary">
 				<p>
-					{ __( 'The editor has encountered an unexpected error.' ) }
+					{ __(
+						'The editor has encountered an unexpected error. Please reload.'
+					) }
 				</p>
 			</div>
 		);

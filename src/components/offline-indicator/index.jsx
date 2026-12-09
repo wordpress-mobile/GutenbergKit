@@ -31,13 +31,9 @@ export default function OfflineIndicator() {
 
 	useEffect( () => {
 		if ( ! isConnected ) {
-			speak(
-				__(
-					'Network connection lost, working offline',
-					'gutenberg-kit'
-				),
-				'assertive'
-			);
+			// Matches a string Gutenberg already translates. The visible
+			// indicator below conveys that editing continues offline.
+			speak( __( 'Connection lost' ), 'assertive' );
 		}
 	}, [ isConnected ] );
 

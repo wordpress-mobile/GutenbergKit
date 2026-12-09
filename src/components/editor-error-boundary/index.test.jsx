@@ -46,7 +46,7 @@ describe( 'EditorErrorBoundary', () => {
 
 		expect(
 			screen.getByText(
-				'The editor has encountered an unexpected error.'
+				'The editor has encountered an unexpected error. Please reload.'
 			)
 		).toBeInTheDocument();
 	} );
