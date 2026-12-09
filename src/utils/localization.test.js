@@ -1,6 +1,14 @@
+import { readdirSync, readFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { parseSync, Visitor } from 'vite';
 import { setLocaleData } from '@wordpress/i18n';
-import { configureLocale, isRTLLocale } from './localization';
+import {
+	configureLocale,
+	HOST_TRANSLATED_STRINGS,
+	isRTLLocale,
+} from './localization';
 import { getGBKit } from './bridge';
 
 vi.mock( './bridge' );
@@ -115,4 +123,132 @@ describe( 'configureLocale', () => {
 			[ TEXT_DIRECTION_KEY ]: [ 'ltr' ],
 		} );
 	} );
+
+	it( "registers the host's translations of the editor's own strings", async () => {
+		getGBKit.mockReturnValue( {
+			locale: 'de',
+			hostTranslations: {
+				offlineIndicator: 'Offline arbeiten',
+				// Empty and unknown keys are ignored rather than rendered.
+				loadErrorTitle: '',
+				keyFromANewerHost: 'Unbekannt',
+			},
+		} );
+
+		await configureLocale();
+
+		expect( setLocaleData ).toHaveBeenCalledWith(
+			{ 'Working Offline': [ 'Offline arbeiten' ] },
+			'gutenberg-kit'
+		);
+	} );
 } );
+
+// The English of each host-translated string is written in three places: the
+// editor's `__()` call, Android's string resources, and iOS's lookups. A
+// mismatch would leave that string in English with nothing reporting it.
+describe( 'HOST_TRANSLATED_STRINGS', () => {
+	const rootDir = join(
+		dirname( fileURLToPath( import.meta.url ) ),
+		'../..'
+	);
+	const read = ( path ) => readFileSync( join( rootDir, path ), 'utf8' );
+	const entries = Object.entries( HOST_TRANSLATED_STRINGS );
+
+	it( "covers every string in the editor's own text domain", () => {
+		expect(
+			new Set( findHostDomainMsgids( join( rootDir, 'src' ) ) )
+		).toEqual( new Set( Object.values( HOST_TRANSLATED_STRINGS ) ) );
+	} );
+
+	it( 'matches the English of the Android string resources', () => {
+		const resources = Object.fromEntries(
+			Array.from(
+				read(
+					'android/Gutenberg/src/main/res/values/strings.xml'
+				).matchAll( /<string name="(gbk_web_\w+)">([^<]*)<\/string>/g ),
+				( [ , name, value ] ) => [ name, value.replace( /\\'/g, "'" ) ]
+			)
+		);
+		const mapped = Object.fromEntries(
+			Array.from(
+				read(
+					'android/Gutenberg/src/main/java/org/wordpress/gutenberg/WebEditorStrings.kt'
+				).matchAll( /"(\w+)" to R\.string\.(gbk_web_\w+)/g ),
+				( [ , key, name ] ) => [ key, name ]
+			)
+		);
+
+		for ( const [ key, msgid ] of entries ) {
+			expect( resources[ mapped[ key ] ], key ).toBe( msgid );
+		}
+		expect( Object.keys( mapped ).sort() ).toEqual(
+			Object.keys( HOST_TRANSLATED_STRINGS ).sort()
+		);
+	} );
+
+	it( 'matches the English of the iOS lookups', () => {
+		const source = read(
+			'ios/Sources/GutenbergKit/Sources/EditorLocalization.swift'
+		);
+		const values = Object.fromEntries(
+			Array.from(
+				source.matchAll(
+					/"editor\.web\.(\w+)",\s*bundle: bundle,\s*value: "((?:[^"\\]|\\.)*)"/g
+				),
+				( [ , key, value ] ) => [ key, value.replace( /\\"/g, '"' ) ]
+			)
+		);
+		const sent = Array.from(
+			source.matchAll( /"(\w+)": self\[\.(\w+)\]/g ),
+			( [ , key, enumCase ] ) => {
+				// Each case shares its name with the key the editor reads.
+				expect( enumCase ).toBe( key );
+				return key;
+			}
+		);
+
+		for ( const [ key, msgid ] of entries ) {
+			expect( values[ key ], key ).toBe( msgid );
+		}
+		expect( sent.sort() ).toEqual(
+			Object.keys( HOST_TRANSLATED_STRINGS ).sort()
+		);
+	} );
+} );
+
+/**
+ * Collects the msgids the editor's source passes to `__()` with the
+ * `gutenberg-kit` text domain.
+ *
+ * @param {string} dir The source directory to search.
+ *
+ * @return {string[]} The msgids, one per call.
+ */
+function findHostDomainMsgids( dir ) {
+	const files = readdirSync( dir, { recursive: true } ).filter(
+		( path ) => /\.jsx?$/.test( path ) && ! /\.test\.jsx?$/.test( path )
+	);
+	const msgids = [];
+
+	for ( const file of files ) {
+		const { program } = parseSync(
+			file,
+			readFileSync( join( dir, file ), 'utf8' )
+		);
+		new Visitor( {
+			CallExpression( node ) {
+				const [ msgid, domain ] = node.arguments;
+				if (
+					node.callee.type === 'Identifier' &&
+					node.callee.name === '__' &&
+					domain?.value === 'gutenberg-kit'
+				) {
+					msgids.push( msgid.value );
+				}
+			},
+		} ).visit( program );
+	}
+
+	return msgids;
+}
