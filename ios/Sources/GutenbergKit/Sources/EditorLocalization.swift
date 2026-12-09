@@ -93,14 +93,7 @@ public final class EditorLocalization {
     /// The editor's strings, translated by `bundle` when it carries them and
     /// otherwise in English.
     ///
-    /// Looked up in the host app's bundle by default, the way Android library
-    /// resources are overridden by the app's own: a host that extracts these
-    /// calls into its strings files translates the editor without assigning
-    /// ``localize``. Each call stays a literal `NSLocalizedString` so `genstrings`
-    /// can extract it.
-    ///
-    /// - Parameter bundle: Where to look for translations. Changing the default
-    ///   to `.module` would make the editor use translations it ships itself.
+    /// Each call stays a literal `NSLocalizedString` so `genstrings` can extract it.
     static func defaultString(
         for key: EditorLocalizableString,
         in bundle: Bundle = .main
