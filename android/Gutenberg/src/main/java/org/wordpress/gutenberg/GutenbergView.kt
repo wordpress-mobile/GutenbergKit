@@ -1000,7 +1000,8 @@ class GutenbergView : FrameLayout {
                         configuration,
                         dependencies,
                         nativeUploadPort = server?.port,
-                        nativeUploadToken = server?.token
+                        nativeUploadToken = server?.token,
+                        hostTranslations = WebEditorStrings.resolve(context)
                     ).toJsonString()
                 }
             } catch (e: CancellationException) {

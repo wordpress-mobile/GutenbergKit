@@ -54,6 +54,11 @@ data class GBKitGlobal(
     val hideTitle: Boolean,
     /** The locale identifier for translations (e.g., `fr`). */
     val locale: String,
+    /**
+     * The web editor's own strings, translated by the host, keyed as the web editor
+     * reads them. Gutenberg's strings come from the bundles the editor ships instead.
+     */
+    val hostTranslations: Map<String, String> = emptyMap(),
     /** The post being edited. */
     val post: Post,
     /** The logging level for JavaScript console output. */
@@ -102,12 +107,14 @@ data class GBKitGlobal(
          * @param dependencies The pre-fetched editor dependencies.
          * @param nativeUploadPort Port of the local upload server, or null if not running.
          * @param nativeUploadToken Auth token for the local upload server, or null if not running.
+         * @param hostTranslations The web editor's own strings, translated by the host.
          */
         fun fromConfiguration(
             configuration: EditorConfiguration,
             dependencies: EditorDependencies?,
             nativeUploadPort: Int? = null,
-            nativeUploadToken: String? = null
+            nativeUploadToken: String? = null,
+            hostTranslations: Map<String, String> = emptyMap()
         ): GBKitGlobal {
             return GBKitGlobal(
                 siteURL = configuration.siteURL.ifEmpty { null },
@@ -121,6 +128,7 @@ data class GBKitGlobal(
                 enableNativeBlockInserter = configuration.enableNativeBlockInserter,
                 hideTitle = configuration.hideTitle,
                 locale = configuration.locale ?: "en",
+                hostTranslations = hostTranslations,
                 post = Post(
                     id = configuration.serverPostId ?: -1,
                     type = configuration.postType.postType,
