@@ -25,7 +25,12 @@ test.describe( 'Editor Load', () => {
 		).toBeVisible();
 
 		await expect(
-			page.getByRole( 'button', { name: 'Add default block' } )
+			page
+				.getByRole( 'button', {
+					name: 'Add default block',
+					exact: true,
+				} )
+				.and( page.locator( '.gutenberg-kit-default-block-appender' ) )
 		).toBeAttached();
 	} );
 
