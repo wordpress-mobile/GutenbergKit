@@ -296,6 +296,14 @@ lint-web: install-web-deps ## Lint JavaScript code with ESLint and check formatt
 check-wp-packages: ## Fail if any @wordpress package is installed more than once
 	npm run check:wp-packages
 
+# Compares against WordPress-Android's `trunk`, fetched at run time. Passes with
+# a warning when those files can't be read, so a change there can't block every
+# pull request here.
+.PHONY: check-android-deps
+check-android-deps: ## Fail if the Android library's dependencies are ahead of WordPress-Android
+	./android/gradlew -p ./android :Gutenberg:reportRuntimeDependencies
+	npm run check:android-deps
+
 .PHONY: lint-web-fix
 lint-web-fix: install-web-deps ## Lint and auto-fix JavaScript code with ESLint and format with Prettier
 	npm run lint:js:fix
