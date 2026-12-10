@@ -18,7 +18,9 @@ jobs:
             #
             # The Android library's runtime dependencies that WordPress-Android also
             # declares must not get ahead of WordPress-Android, because Gradle silently
-            # resolves the host app to the higher version.
+            # resolves the host app to the higher version. Dependencies only this
+            # library uses are left off on purpose: there is no host version for them
+            # to override.
             denylist: |
                 [
                     "@wordpress/*",
