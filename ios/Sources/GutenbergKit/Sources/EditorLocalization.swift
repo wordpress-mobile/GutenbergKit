@@ -157,14 +157,15 @@ public final class EditorLocalization {
                     comment: "Error message when one of several media items picked in the block inserter cannot be loaded, e.g. an iCloud photo"
                 )
             } else {
-                String(
-                    format: NSLocalizedString(
+                formatCount(
+                    NSLocalizedString(
                         "editor.media.someSelectedFailedToLoad.plural",
                         bundle: bundle,
                         value: "%1$d items could not be loaded and were skipped. They may not be fully downloaded to this device.",
                         comment: "Error message when some of the media items picked in the block inserter cannot be loaded, e.g. iCloud photos. %1$d is a placeholder for the number of items."
                     ),
-                    count
+                    fallback: "%1$d items could not be loaded and were skipped. They may not be fully downloaded to this device.",
+                    count: count
                 )
             }
         case .failedToProcessCapturedMedia:
@@ -225,14 +226,15 @@ public final class EditorLocalization {
                     comment: "Singular label displaying the number of patterns in a category"
                 )
             } else {
-                String(
-                    format: NSLocalizedString(
+                formatCount(
+                    NSLocalizedString(
                         "editor.patterns.count.plural",
                         bundle: bundle,
                         value: "%1$d patterns",
                         comment: "Plural label displaying the number of patterns in a category. %1$d is a placeholder for the number of patterns."
                     ),
-                    count
+                    fallback: "%1$d patterns",
+                    count: count
                 )
             }
         case .loadingEditor:
@@ -271,6 +273,41 @@ public final class EditorLocalization {
                 comment: "Button title to reload the editor after it crashes"
             )
         }
+    }
+
+    /// Formats `count` into a translated format, or into the English `fallback`
+    /// when the translation has a placeholder that doesn't read one integer.
+    ///
+    /// Translations come from the host's strings files, and `String(format:)`
+    /// crashes when a placeholder such as `%@` reads the integer as an object.
+    private static func formatCount(_ format: String, fallback: String, count: Int) -> String {
+        String(format: readsOneInteger(format) ? format : fallback, count)
+    }
+
+    /// Whether every placeholder in `format` reads the same single integer
+    /// argument. Allows only the forms translators use for counts, rather than
+    /// parsing the full format grammar.
+    private static func readsOneInteger(_ format: String) -> Bool {
+        var positional = 0
+        var unpositioned = 0
+        var rest = format[...]
+        while let percent = rest.firstIndex(of: "%") {
+            rest = rest[rest.index(after: percent)...]
+            if rest.hasPrefix("%") {
+                rest = rest.dropFirst()
+            } else if let specifier = ["1$ld", "1$d"].first(where: { rest.hasPrefix($0) }) {
+                positional += 1
+                rest = rest.dropFirst(specifier.count)
+            } else if let specifier = ["ld", "d"].first(where: { rest.hasPrefix($0) }) {
+                unpositioned += 1
+                rest = rest.dropFirst(specifier.count)
+            } else {
+                return false
+            }
+        }
+        // A second unpositioned placeholder reads a missing argument, and mixing
+        // the two styles is undefined.
+        return unpositioned == 0 || (unpositioned == 1 && positional == 0)
     }
 
     /// Convenience subscript for accessing localized strings.

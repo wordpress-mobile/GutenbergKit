@@ -50,6 +50,36 @@ struct EditorLocalizationTests {
         }
     }
 
+    /// `String(format:)` crashes on a placeholder that reads the count as an
+    /// object, so a mistranslated count falls back to English.
+    @Test(arguments: ["%1$@ Vorlagen", "%s Vorlagen", "%d von %d Vorlagen", "%1$d von %d Vorlagen"])
+    func countsIgnoreTranslationsWithOtherPlaceholders(translation: String) throws {
+        try withStringsBundle([
+            "editor.patterns.count.plural": translation,
+            "editor.media.someSelectedFailedToLoad.plural": translation,
+        ]) { bundle in
+            #expect(EditorLocalization.defaultString(for: .patternsCount(3), in: bundle) == "3 patterns")
+            #expect(
+                EditorLocalization.defaultString(for: .someSelectedMediaFailedToLoad(3), in: bundle)
+                    == "3 items could not be loaded and were skipped. They may not be fully downloaded to this device."
+            )
+        }
+    }
+
+    @Test(arguments: [
+        ("%1$d Vorlagen", "3 Vorlagen"),
+        ("%d Vorlagen", "3 Vorlagen"),
+        ("%1$ld Vorlagen", "3 Vorlagen"),
+        ("%1$d Vorlagen (%1$d)", "3 Vorlagen (3)"),
+        ("100%% der %1$d Vorlagen", "100% der 3 Vorlagen"),
+        ("Einige Vorlagen", "Einige Vorlagen"),
+    ])
+    func countsUseTranslationsThatReadOneInteger(translation: String, expected: String) throws {
+        try withStringsBundle(["editor.patterns.count.plural": translation]) { bundle in
+            #expect(EditorLocalization.defaultString(for: .patternsCount(3), in: bundle) == expected)
+        }
+    }
+
     @Test
     func subscriptUsesTheDefaultsWithoutAHostOverride() {
         withLocalization {
