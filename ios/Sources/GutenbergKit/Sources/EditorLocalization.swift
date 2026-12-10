@@ -149,6 +149,8 @@ public final class EditorLocalization {
                 comment: "Error message when media picked in the block inserter cannot be loaded, e.g. an iCloud photo"
             )
         case .someSelectedMediaFailedToLoad(let count):
+            // Two forms can't express languages with more plural rules; see
+            // https://github.com/wordpress-mobile/GutenbergKit/issues/984.
             if count == 1 {
                 NSLocalizedString(
                     "editor.media.someSelectedFailedToLoad.singular",
@@ -218,6 +220,8 @@ public final class EditorLocalization {
                 comment: "Category name for section showing all patterns"
             )
         case .patternsCount(let count):
+            // Two forms can't express languages with more plural rules; see
+            // https://github.com/wordpress-mobile/GutenbergKit/issues/984.
             if count == 1 {
                 NSLocalizedString(
                     "editor.patterns.count.singular",
