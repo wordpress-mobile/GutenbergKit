@@ -58,6 +58,26 @@ updates:
           # majors differ.
           - dependency-name: 'gradle-wrapper'
             update-types: ['version-update:semver-major']
+          # The library's runtime dependencies that WordPress-Android also
+          # declares follow WordPress-Android, since Gradle resolves a host app
+          # to the highest version requested. The `Android toolchain sync`
+          # workflow opens a pull request when WordPress-Android moves ahead.
+          # Keep in step with SHARED_RUNTIME in
+          # `.github/scripts/android-dependency-alignment.js`.
+          - dependency-name: 'androidx.activity:activity-compose'
+          - dependency-name: 'androidx.appcompat:appcompat'
+          - dependency-name: 'androidx.compose:compose-bom'
+          - dependency-name: 'androidx.core:core-ktx'
+          - dependency-name: 'androidx.webkit:webkit'
+          - dependency-name: 'com.google.android.material:material'
+          - dependency-name: 'com.google.code.gson:gson'
+          - dependency-name: 'com.squareup.okhttp3:okhttp'
+          - dependency-name: 'org.jetbrains.kotlinx:kotlinx-coroutines-android'
+          - dependency-name: 'org.jsoup:jsoup'
+          # These share a catalog version with okhttp and kotlinx-coroutines-android,
+          # so bumping them would bump those too.
+          - dependency-name: 'com.squareup.okhttp3:mockwebserver'
+          - dependency-name: 'org.jetbrains.kotlinx:kotlinx-coroutines-test'
           # Published to a private S3 Maven repo with a versioning scheme
           # Dependabot cannot resolve.
           - dependency-name: 'rs.wordpress.api:android'
