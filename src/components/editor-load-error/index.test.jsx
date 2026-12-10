@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { __ } from '@wordpress/i18n';
 import EditorLoadError from '.';
 
@@ -7,6 +7,10 @@ vi.mock( '@wordpress/i18n', () => ( {
 } ) );
 
 describe( 'EditorLoadError', () => {
+	afterEach( () => {
+		__.mockReset();
+	} );
+
 	it( 'renders its translated strings as text', () => {
 		__.mockImplementation( ( text ) =>
 			text === 'Editor load error' ? 'Fehler <b>laden</b> & mehr' : text
