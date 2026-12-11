@@ -76,6 +76,11 @@ public struct GBKitGlobal: Sendable, Codable {
     /// The locale identifier for translations (e.g., `fr`).
     let locale: String
 
+    /// The web editor's own strings, translated by the host, keyed as the web
+    /// editor reads them. Gutenberg's strings come from the bundles the editor
+    /// ships instead.
+    let hostTranslations: [String: String]
+
     /// The post being edited.
     let post: Post
 
@@ -134,13 +139,15 @@ public struct GBKitGlobal: Sendable, Codable {
     ///     request to the host's ``EditorHTTPClientDelegate``.
     ///   - schemeCallerToken: The token the page sends to the upload scheme and the
     ///     REST relay, given to the page with each of them.
+    ///   - hostTranslations: The web editor's own strings, translated by the host.
     public init(
         configuration: EditorConfiguration,
         dependencies: EditorDependencies,
         nativeUploadScheme: String? = nil,
         restRelayEndpoint: String? = nil,
         restRelayReportsRequests: Bool = false,
-        schemeCallerToken: String? = nil
+        schemeCallerToken: String? = nil,
+        hostTranslations: [String: String] = [:]
     ) throws {
         self.siteURL = configuration.isOfflineModeEnabled ? nil : configuration.siteURL
         self.siteApiRoot = configuration.isOfflineModeEnabled ? nil : configuration.siteApiRoot
@@ -153,6 +160,7 @@ public struct GBKitGlobal: Sendable, Codable {
         self.enableNativeBlockInserter = configuration.isNativeInserterEnabled
         self.hideTitle = configuration.shouldHideTitle
         self.locale = configuration.locale
+        self.hostTranslations = hostTranslations
         self.post = Post(
             id: configuration.postID ?? -1,
             type: configuration.postType.postType,

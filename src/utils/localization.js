@@ -24,6 +24,28 @@ const RTL_LOCALES = new Set( [ 'ar', 'fa', 'he', 'ur' ] );
 // escape so the control character stays visible in source.
 const TEXT_DIRECTION_KEY = 'text direction\u0004ltr';
 
+// The text domain of the editor's own strings, which Gutenberg's bundles do
+// not translate. The native host translates them instead.
+const HOST_TEXT_DOMAIN = 'gutenberg-kit';
+
+/**
+ * The editor's own strings, keyed as the native host sends their translations
+ * in `GBKit.hostTranslations`. Each value is the msgid passed to `__()` with
+ * the `gutenberg-kit` text domain, and must match the English the native
+ * platforms declare for that key.
+ */
+export const HOST_TRANSLATED_STRINGS = {
+	offlineIndicator: 'Working Offline',
+	offlineAnnouncement: 'Network connection lost, working offline',
+	loadErrorTitle: 'Editor load error',
+	loadErrorMessage: 'Sorry, loading the editor failed. Please try again.',
+	loadErrorDetails: 'Tap to view error details',
+	pluginsLoadFailed:
+		'Loading plugins failed, using default editor configuration.',
+	videoPressSettingsUnsupported:
+		'Editing VideoPress settings is not yet supported in the app. To make changes, edit the post on the web.',
+};
+
 /**
  * Initializes i18n support for the editor.
  *
@@ -32,9 +54,33 @@ const TEXT_DIRECTION_KEY = 'text direction\u0004ltr';
  * resolved rather than deriving it a second time.
  */
 export async function configureLocale() {
-	const { locale = DEFAULT_LOCALE } = getGBKit();
+	const { locale = DEFAULT_LOCALE, hostTranslations } = getGBKit();
+	configureHostTranslations( hostTranslations );
 	await loadTranslations( locale );
 	return configureTextDirection( locale );
+}
+
+/**
+ * Registers the native host's translations of the editor's own strings.
+ *
+ * Keys the host does not send, or that the editor does not know, are ignored,
+ * so a host and editor of different versions still render every string, in
+ * English if need be.
+ *
+ * @param {Object<string, string>} [hostTranslations] Translations keyed as in
+ *                                                    `HOST_TRANSLATED_STRINGS`.
+ */
+function configureHostTranslations( hostTranslations = {} ) {
+	const localeData = {};
+
+	for ( const [ key, msgid ] of Object.entries( HOST_TRANSLATED_STRINGS ) ) {
+		const translation = hostTranslations[ key ];
+		if ( typeof translation === 'string' && translation !== '' ) {
+			localeData[ msgid ] = [ translation ];
+		}
+	}
+
+	setLocaleData( localeData, HOST_TEXT_DOMAIN );
 }
 
 /**
