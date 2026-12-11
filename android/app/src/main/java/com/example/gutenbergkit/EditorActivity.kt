@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -456,6 +457,29 @@ fun EditorScreen(
                     setLatestContentProvider(object : GutenbergView.LatestContentProvider {
                         override fun getLatestContent(): GutenbergView.LatestContent? {
                             return latestContent
+                        }
+                    })
+                    setOpenMediaLibraryListener(object : GutenbergView.OpenMediaLibraryListener {
+                        override fun onOpenMediaLibrary(config: GutenbergView.OpenMediaLibraryConfig) {
+                            val mediaJson = SampleMediaLibrary.mediaJson(config)
+                            if (mediaJson == null) {
+                                Toast.makeText(context, "No sample media for this type", Toast.LENGTH_SHORT).show()
+                                return
+                            }
+                            // The standalone editor saves nothing, so only site editors need the warning.
+                            if (configuration.enableOfflineMode) {
+                                setMediaUploadAttachment(mediaJson)
+                                return
+                            }
+                            val siteName = Uri.parse(configuration.siteURL).host ?: "your site"
+                            AlertDialog.Builder(context)
+                                .setTitle("Demo Media Library")
+                                .setMessage(SampleMediaLibrary.siteWarning(siteName))
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Insert Samples") { _, _ ->
+                                    setMediaUploadAttachment(mediaJson)
+                                }
+                                .show()
                         }
                     })
                     if (enableNativeMediaUpload) {

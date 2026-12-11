@@ -26,9 +26,6 @@ extension Logger {
     /// Logs media import activity
     static let media = Logger(subsystem: "GutenbergKit", category: "media")
 
-    /// Logs editor localization activity
-    static let localization = Logger(subsystem: "GutenbergKit", category: "localization")
-
     /// Logs native media upload activity
     static let mediaUpload = Logger(subsystem: "GutenbergKit", category: "media-upload")
 

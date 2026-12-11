@@ -1,5 +1,4 @@
 import Foundation
-import OSLog
 
 /// Enum representing all localizable strings in the editor.
 public enum EditorLocalizableString {
@@ -43,6 +42,17 @@ public enum EditorLocalizableString {
     case editorCrashedDescription
 
     case editorCrashedReload
+
+    // MARK: - Web Editor
+
+    // Rendered by the web editor, which receives them through `GBKitGlobal`.
+    case offlineIndicator
+    case offlineAnnouncement
+    case loadErrorTitle
+    case loadErrorMessage
+    case loadErrorDetails
+    case pluginsLoadFailed
+    case videoPressSettingsUnsupported
 }
 
 /// Provides localized strings for the editor.
@@ -52,16 +62,20 @@ public enum EditorLocalizableString {
 /// let text = EditorLocalization[.showMore]
 /// ```
 public final class EditorLocalization {
-    /// This is designed to be overridden by the host app to provide translations.
+    /// Translates the editor's strings.
     ///
-    /// Return `nil` for keys the host does not translate; the editor renders its
-    /// own string for those and reports the gap. See
-    /// ``reportsMissingTranslations``.
+    /// By default, strings are looked up in the host app's bundle under keys such
+    /// as `editor.blockInserter.showMore`, falling back to English. A host that
+    /// extracts the editor's `NSLocalizedString` calls into its own strings files
+    /// translates the editor without assigning this.
+    ///
+    /// Assign it only to translate through another mechanism. Return `nil` for
+    /// keys the host does not translate; those fall back to the default lookup.
     ///
     /// ```swift
     /// EditorLocalization.localize = { key in
     ///     switch key {
-    ///     case .showMore: NSLocalizedString("editor.blockInserter.showMore", ...)
+    ///     case .showMore: hostTranslations.showMore
     ///     // ...keys the host translates.
     ///     @unknown default: nil
     ///     }
@@ -69,8 +83,8 @@ public final class EditorLocalization {
     /// ```
     ///
     /// Declining rather than switching exhaustively keeps the host compiling
-    /// when the editor adds a string: the new key renders untranslated instead
-    /// of breaking the build. `@unknown default` rather than a plain `default`
+    /// when the editor adds a string: the new key falls back to the default
+    /// lookup instead of breaking the build. `@unknown default` rather than a plain `default`
     /// so a host that covers every case today still compiles without a
     /// "default will never be executed" warning.
     ///
@@ -81,108 +95,310 @@ public final class EditorLocalization {
         defaultString(for: key)
     }
 
-    /// Whether falling back to a default string is reported to the system log.
-    ///
-    /// Enabled by default so a host that misses a translation finds out without
-    /// having to opt in. Set to `false` in apps that render the editor's own
-    /// strings deliberately, where every fallback is expected and the reports
-    /// are noise.
-    ///
-    /// Set this once during app setup, before presenting an editor. It is
-    /// deliberately unsynchronized, so toggling it while an editor is on screen
-    /// may cost a stray report or drop one.
+    /// Has no effect. A key ``localize`` declines now falls back to the host
+    /// app's bundle, which may translate it, so declining no longer means the
+    /// translation is missing.
+    @available(*, deprecated, message: "Missing translations are no longer reported.")
     public nonisolated(unsafe) static var reportsMissingTranslations = true
 
-    /// Keys already reported, so each is logged once. Guarded rather than
-    /// `nonisolated(unsafe)` because `Set` is not safe to mutate concurrently.
-    private static let reportedKeys = OSAllocatedUnfairLock<Set<String>>(
-        initialState: []
-    )
-
-    /// The editor's untranslated strings.
-    private static func defaultString(
-        for key: EditorLocalizableString
+    /// The editor's strings, translated by `bundle` when it carries them and
+    /// otherwise in English.
+    ///
+    /// Each call stays a literal `NSLocalizedString` so `genstrings` can extract it.
+    static func defaultString(
+        for key: EditorLocalizableString,
+        in bundle: Bundle = .main
     ) -> String {
         switch key {
-        case .showMore: "Show More"
-        case .showLess: "Show Less"
-        case .search: "Search"
-        case .insertBlock: "Insert Block"
-        case .failedToInsertMedia: "Failed to insert media"
-        case .someMediaFailedToInsert: "Some media could not be inserted"
-        case .failedToLoadSelectedMedia: "The selected media could not be loaded. It may not be fully downloaded to this device."
+        case .showMore:
+            NSLocalizedString(
+                "editor.blockInserter.showMore",
+                bundle: bundle,
+                value: "Show More",
+                comment: "Button title to expand and show more blocks"
+            )
+        case .showLess:
+            NSLocalizedString(
+                "editor.blockInserter.showLess",
+                bundle: bundle,
+                value: "Show Less",
+                comment: "Button title to collapse and show fewer blocks"
+            )
+        case .search:
+            NSLocalizedString(
+                "editor.blockInserter.search",
+                bundle: bundle,
+                value: "Search",
+                comment: "Placeholder text for block search field"
+            )
+        case .insertBlock:
+            NSLocalizedString(
+                "editor.blockInserter.insertBlock",
+                bundle: bundle,
+                value: "Insert Block",
+                comment: "Context menu action to insert a block"
+            )
+        case .failedToInsertMedia:
+            NSLocalizedString(
+                "editor.media.failedToInsert",
+                bundle: bundle,
+                value: "Failed to insert media",
+                comment: "Error message when media insertion fails"
+            )
+        case .someMediaFailedToInsert:
+            NSLocalizedString(
+                "editor.media.someFailedToInsert",
+                bundle: bundle,
+                value: "Some media could not be inserted",
+                comment: "Error message when some, but not all, of the media picked in the block inserter fails to insert"
+            )
+        case .failedToLoadSelectedMedia:
+            NSLocalizedString(
+                "editor.media.failedToLoadSelected",
+                bundle: bundle,
+                value: "The selected media could not be loaded. It may not be fully downloaded to this device.",
+                comment: "Error message when media picked in the block inserter cannot be loaded, e.g. an iCloud photo"
+            )
         case .someSelectedMediaFailedToLoad(let count):
-            count == 1
-                ? "1 item could not be loaded and was skipped. It may not be fully downloaded to this device."
-                : "\(count) items could not be loaded and were skipped. They may not be fully downloaded to this device."
-        case .failedToProcessCapturedMedia: "The captured media could not be processed."
-        case .ok: "OK"
-        case .patterns: "Patterns"
-        case .noPatternsFound: "No Patterns Found"
-        case .insertPattern: "Insert Pattern"
-        case .patternsCategoryUncategorized: "Uncategorized"
-        case .patternsCategoryAll: "All"
-        case .patternsCount(let count): count == 1 ? "1 pattern" : "\(count) patterns"
-        case .loadingEditor: "Loading Editor"
-        case .editorError: "Editor Error"
-        case .editorCrashedTitle: "The editor stopped working"
-        case .editorCrashedDescription: "Reload the editor to continue editing."
-        case .editorCrashedReload: "Reload Editor"
+            // Two forms can't express languages with more plural rules; see
+            // https://github.com/wordpress-mobile/GutenbergKit/issues/984.
+            if count == 1 {
+                NSLocalizedString(
+                    "editor.media.someSelectedFailedToLoad.singular",
+                    bundle: bundle,
+                    value: "1 item could not be loaded and was skipped. It may not be fully downloaded to this device.",
+                    comment: "Error message when one of several media items picked in the block inserter cannot be loaded, e.g. an iCloud photo"
+                )
+            } else {
+                formatCount(
+                    NSLocalizedString(
+                        "editor.media.someSelectedFailedToLoad.plural",
+                        bundle: bundle,
+                        value: "%1$d items could not be loaded and were skipped. They may not be fully downloaded to this device.",
+                        comment: "Error message when some of the media items picked in the block inserter cannot be loaded, e.g. iCloud photos. %1$d is a placeholder for the number of items."
+                    ),
+                    fallback: "%1$d items could not be loaded and were skipped. They may not be fully downloaded to this device.",
+                    count: count
+                )
+            }
+        case .failedToProcessCapturedMedia:
+            NSLocalizedString(
+                "editor.media.failedToProcessCaptured",
+                bundle: bundle,
+                value: "The captured media could not be processed.",
+                comment: "Error message when a photo or video taken with the camera from the block inserter cannot be processed"
+            )
+        case .ok:
+            NSLocalizedString(
+                "editor.common.ok",
+                bundle: bundle,
+                value: "OK",
+                comment: "Button title to dismiss an alert in the editor"
+            )
+        case .patterns:
+            NSLocalizedString(
+                "editor.patterns.title",
+                bundle: bundle,
+                value: "Patterns",
+                comment: "Navigation title for patterns view"
+            )
+        case .noPatternsFound:
+            NSLocalizedString(
+                "editor.patterns.noPatternsFound",
+                bundle: bundle,
+                value: "No Patterns Found",
+                comment: "Title shown when no patterns match the search"
+            )
+        case .insertPattern:
+            NSLocalizedString(
+                "editor.patterns.insertPattern",
+                bundle: bundle,
+                value: "Insert Pattern",
+                comment: "Context menu action to insert a pattern"
+            )
+        case .patternsCategoryUncategorized:
+            NSLocalizedString(
+                "editor.patterns.uncategorized",
+                bundle: bundle,
+                value: "Uncategorized",
+                comment: "Category name for patterns without a category"
+            )
+        case .patternsCategoryAll:
+            NSLocalizedString(
+                "editor.patterns.all",
+                bundle: bundle,
+                value: "All",
+                comment: "Category name for section showing all patterns"
+            )
+        case .patternsCount(let count):
+            // Two forms can't express languages with more plural rules; see
+            // https://github.com/wordpress-mobile/GutenbergKit/issues/984.
+            if count == 1 {
+                NSLocalizedString(
+                    "editor.patterns.count.singular",
+                    bundle: bundle,
+                    value: "1 pattern",
+                    comment: "Singular label displaying the number of patterns in a category"
+                )
+            } else {
+                formatCount(
+                    NSLocalizedString(
+                        "editor.patterns.count.plural",
+                        bundle: bundle,
+                        value: "%1$d patterns",
+                        comment: "Plural label displaying the number of patterns in a category. %1$d is a placeholder for the number of patterns."
+                    ),
+                    fallback: "%1$d patterns",
+                    count: count
+                )
+            }
+        case .loadingEditor:
+            NSLocalizedString(
+                "editor.loading.title",
+                bundle: bundle,
+                value: "Loading Editor",
+                comment: "Text shown while the editor is loading"
+            )
+        case .editorError:
+            NSLocalizedString(
+                "editor.error.title",
+                bundle: bundle,
+                value: "Editor Error",
+                comment: "Title shown when the editor encounters an error"
+            )
+        case .editorCrashedTitle:
+            NSLocalizedString(
+                "editor.crashed.title",
+                bundle: bundle,
+                value: "The editor stopped working",
+                comment: "Title shown over the editor after it crashes"
+            )
+        case .editorCrashedDescription:
+            NSLocalizedString(
+                "editor.crashed.description",
+                bundle: bundle,
+                value: "Reload the editor to continue editing.",
+                comment: "Message shown over the editor after it crashes, above a button to reload it"
+            )
+        case .editorCrashedReload:
+            NSLocalizedString(
+                "editor.crashed.reload",
+                bundle: bundle,
+                value: "Reload Editor",
+                comment: "Button title to reload the editor after it crashes"
+            )
+        case .offlineIndicator:
+            NSLocalizedString(
+                "editor.web.offlineIndicator",
+                bundle: bundle,
+                value: "Working Offline",
+                comment: "Banner shown above the editor while the device is offline"
+            )
+        case .offlineAnnouncement:
+            NSLocalizedString(
+                "editor.web.offlineAnnouncement",
+                bundle: bundle,
+                value: "Network connection lost, working offline",
+                comment: "Screen reader announcement when the device goes offline and editing continues"
+            )
+        case .loadErrorTitle:
+            NSLocalizedString(
+                "editor.web.loadErrorTitle",
+                bundle: bundle,
+                value: "Editor load error",
+                comment: "Heading shown in place of the editor when it fails to load"
+            )
+        case .loadErrorMessage:
+            NSLocalizedString(
+                "editor.web.loadErrorMessage",
+                bundle: bundle,
+                value: "Sorry, loading the editor failed. Please try again.",
+                comment: "Message shown in place of the editor when it fails to load"
+            )
+        case .loadErrorDetails:
+            NSLocalizedString(
+                "editor.web.loadErrorDetails",
+                bundle: bundle,
+                value: "Tap to view error details",
+                comment: "Label of a disclosure that reveals technical details after the editor fails to load"
+            )
+        case .pluginsLoadFailed:
+            NSLocalizedString(
+                "editor.web.pluginsLoadFailed",
+                bundle: bundle,
+                value: "Loading plugins failed, using default editor configuration.",
+                comment: "Notice shown when the site's editor plugins fail to load and the editor continues without them"
+            )
+        case .videoPressSettingsUnsupported:
+            NSLocalizedString(
+                "editor.web.videoPressSettingsUnsupported",
+                bundle: bundle,
+                value: "Editing VideoPress settings is not yet supported in the app. To make changes, edit the post on the web.",
+                comment: "Notice shown in a VideoPress block's settings, which the app cannot edit"
+            )
         }
     }
 
-    /// Reports a missing translation the first time each key falls back.
+    /// Formats `count` into a translated format, or into the English `fallback`
+    /// when the translation has a placeholder that doesn't read one integer.
     ///
-    /// Every call site sits inside a SwiftUI `body`, which re-evaluates on each
-    /// render pass, so logging unconditionally would write an entry per row per
-    /// frame while a list scrolls. Reporting once per key tells the integrator
-    /// the same thing without the volume.
-    private static func reportMissingTranslation(
-        for key: EditorLocalizableString
-    ) {
-        guard reportsMissingTranslations else { return }
+    /// Translations come from the host's strings files, and `String(format:)`
+    /// crashes when a placeholder such as `%@` reads the integer as an object.
+    private static func formatCount(_ format: String, fallback: String, count: Int) -> String {
+        String(format: readsOneInteger(format) ? format : fallback, count)
+    }
 
-        // Associated values distinguish cases that share a translation:
-        // `patternsCount(3)` and `patternsCount(7)` are one missing string.
-        let name = String(String(describing: key).prefix { $0 != "(" })
+    /// Whether every placeholder in `format` reads the same single integer
+    /// argument. Allows only the forms translators use for counts, rather than
+    /// parsing the full format grammar.
+    private static func readsOneInteger(_ format: String) -> Bool {
+        var positional = 0
+        var unpositioned = 0
+        var rest = format[...]
+        while let percent = rest.firstIndex(of: "%") {
+            rest = rest[rest.index(after: percent)...]
+            if rest.hasPrefix("%") {
+                rest = rest.dropFirst()
+            } else if let specifier = ["1$ld", "1$d"].first(where: { rest.hasPrefix($0) }) {
+                positional += 1
+                rest = rest.dropFirst(specifier.count)
+            } else if let specifier = ["ld", "d"].first(where: { rest.hasPrefix($0) }) {
+                unpositioned += 1
+                rest = rest.dropFirst(specifier.count)
+            } else {
+                return false
+            }
+        }
+        // A second unpositioned placeholder reads a missing argument, and mixing
+        // the two styles is undefined.
+        return unpositioned == 0 || (unpositioned == 1 && positional == 0)
+    }
 
-        guard reportedKeys.withLock({ $0.insert(name).inserted }) else { return }
-
-        // Logged through `OSLog` rather than `EditorLogger`, which reaches only
-        // hosts that install a logger and raise the log level. This message is
-        // for whoever integrates the library, and the hosts most likely to miss
-        // a translation are the ones least likely to have configured logging.
-        //
-        // Logged at `notice` rather than `debug` so it persists to the log
-        // store. `debug` is held in an in-memory buffer that requires enabling
-        // debug logging for the subsystem to read, which defeats the point of
-        // reporting something the host is unaware of.
-        Logger.localization.notice(
-            "Missing host translation for \(name, privacy: .public), using the editor default."
-        )
+    /// The strings the web editor renders, keyed as it reads them from
+    /// `GBKitGlobal.hostTranslations`.
+    ///
+    /// Translated like every other string, so a host's ``localize`` override
+    /// and its strings files both apply to the web editor too. Like the other
+    /// native strings, they follow the app's language rather than
+    /// `EditorConfiguration.locale`, which selects Gutenberg's translations.
+    @MainActor
+    static func webStrings() -> [String: String] {
+        [
+            "offlineIndicator": self[.offlineIndicator],
+            "offlineAnnouncement": self[.offlineAnnouncement],
+            "loadErrorTitle": self[.loadErrorTitle],
+            "loadErrorMessage": self[.loadErrorMessage],
+            "loadErrorDetails": self[.loadErrorDetails],
+            "pluginsLoadFailed": self[.pluginsLoadFailed],
+            "videoPressSettingsUnsupported": self[.videoPressSettingsUnsupported],
+        ]
     }
 
     /// Convenience subscript for accessing localized strings.
     ///
-    /// Falls back to the editor's own string when the host declines a key, and
-    /// reports the gap.
+    /// Falls back to the default lookup when the host declines a key.
     @MainActor
     public static subscript(key: EditorLocalizableString) -> String {
-        if let translation = localize(key) {
-            return translation
-        }
-
-        // Only a host returning `nil` reaches here. The default closure answers
-        // every key, so reads before a host installs one are not reported.
-        reportMissingTranslation(for: key)
-
-        return defaultString(for: key)
-    }
-
-    /// Clears the record of which keys have already been reported so tests do
-    /// not leak state into each other.
-    static func resetMissingTranslationReportingForTesting() {
-        reportsMissingTranslations = true
-        reportedKeys.withLock { $0.removeAll() }
+        localize(key) ?? defaultString(for: key)
     }
 }

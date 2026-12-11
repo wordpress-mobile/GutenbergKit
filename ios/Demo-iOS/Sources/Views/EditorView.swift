@@ -148,7 +148,8 @@ private struct _EditorView: UIViewControllerRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(viewModel: viewModel)
+        let siteName = configuration.isOfflineModeEnabled ? nil : (configuration.siteURL.host ?? "your site")
+        return Coordinator(viewModel: viewModel, siteName: siteName)
     }
 
     func makeUIViewController(context: Context) -> EditorViewController {
@@ -219,9 +220,12 @@ private struct _EditorView: UIViewControllerRepresentable {
     @MainActor
     class Coordinator: NSObject, EditorViewControllerDelegate, MediaProcessor {
         let viewModel: EditorViewModel
+        /// The site the editor saves to, or `nil` for the standalone editor.
+        let siteName: String?
 
-        init(viewModel: EditorViewModel) {
+        init(viewModel: EditorViewModel, siteName: String?) {
             self.viewModel = viewModel
+            self.siteName = siteName
         }
 
         // MARK: - EditorViewControllerDelegate
@@ -275,7 +279,41 @@ private struct _EditorView: UIViewControllerRepresentable {
         }
 
         func editor(_ viewController: EditorViewController, didRequestMediaFromSiteMediaLibrary config: OpenMediaLibraryAction) {
-            // No-op for demo
+            let media = SampleMediaLibrary.media(for: config)
+            guard !media.isEmpty else {
+                let alert = UIAlertController(
+                    title: "Demo Media Library",
+                    message: "No sample media for this type.",
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                viewController.present(alert, animated: true)
+                return
+            }
+            // The standalone editor saves nothing, so only site editors need the warning.
+            guard let siteName else {
+                insertSampleMedia(media, into: viewController)
+                return
+            }
+            let alert = UIAlertController(
+                title: "Demo Media Library",
+                message: SampleMediaLibrary.siteWarning(siteName: siteName),
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Insert Samples", style: .default) { [weak self, weak viewController] _ in
+                guard let self, let viewController else { return }
+                insertSampleMedia(media, into: viewController)
+            })
+            viewController.present(alert, animated: true)
+        }
+
+        private func insertSampleMedia(_ media: [MediaInfo], into viewController: EditorViewController) {
+            guard let json = SampleMediaLibrary.json(for: media) else {
+                Logger.demo.error("Failed to encode the sample media")
+                return
+            }
+            viewController.setMediaUploadAttachment(json)
         }
 
         func editor(_ viewController: EditorViewController, didTriggerAutocompleter type: String) {

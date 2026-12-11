@@ -566,7 +566,8 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
             nativeUploadScheme: mediaUploadSchemeHandler.isEnabled ? MediaUploadSchemeHandler.scheme : nil,
             restRelayEndpoint: RestRelaySchemeHandler.endpoint,
             restRelayReportsRequests: relayObserver != nil,
-            schemeCallerToken: schemeCallerToken.value
+            schemeCallerToken: schemeCallerToken.value,
+            hostTranslations: EditorLocalization.webStrings()
         )
         return WKUserScript(
             source: Self.configurationScript(gbkitGlobal: try gbkitGlobal.toString()),

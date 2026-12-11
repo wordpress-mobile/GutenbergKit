@@ -27,4 +27,13 @@
     -->
     <string name="gbk_editor_crashed_description">Reload the editor to continue editing.</string>
     <string name="gbk_editor_crashed_reload">Reload Editor</string>
+
+    <!-- Web editor: rendered by the web editor, which receives them through GBKitGlobal -->
+    <string name="gbk_web_offline_indicator">Working Offline</string>
+    <string name="gbk_web_offline_announcement">Network connection lost, working offline</string>
+    <string name="gbk_web_load_error_title">Editor load error</string>
+    <string name="gbk_web_load_error_message">Sorry, loading the editor failed. Please try again.</string>
+    <string name="gbk_web_load_error_details">Tap to view error details</string>
+    <string name="gbk_web_plugins_load_failed">Loading plugins failed, using default editor configuration.</string>
+    <string name="gbk_web_video_press_settings_unsupported">Editing VideoPress settings is not yet supported in the app. To make changes, edit the post on the web.</string>
 </resources>

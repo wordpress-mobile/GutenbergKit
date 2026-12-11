@@ -90,7 +90,11 @@ export default class EditorPage {
 	 */
 	async clickBlockAppender() {
 		await this.#page
-			.getByRole( 'button', { name: 'Add paragraph block' } )
+			.getByRole( 'button', { name: 'Add default block', exact: true } )
+			// Gutenberg's own appender shares this label inside selected containers.
+			.and(
+				this.#page.locator( '.gutenberg-kit-default-block-appender' )
+			)
 			.click();
 	}
 
@@ -234,6 +238,16 @@ export default class EditorPage {
 		await this.#page
 			.getByRole( 'menuitemradio', { name: alignment } )
 			.click();
+	}
+
+	/**
+	 * Open the "Align block" dropdown for the selected block.
+	 *
+	 * @return {Promise<import('@playwright/test').Locator>} The alignment menu.
+	 */
+	async openBlockAlignment() {
+		await this.#page.getByRole( 'button', { name: 'Align block' } ).click();
+		return this.#page.getByRole( 'menu', { name: 'Align block' } );
 	}
 
 	/**

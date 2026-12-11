@@ -1,6 +1,14 @@
+import { readdirSync, readFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { parseSync, Visitor } from 'vite';
 import { setLocaleData } from '@wordpress/i18n';
-import { configureLocale, isRTLLocale } from './localization';
+import {
+	configureLocale,
+	HOST_TRANSLATED_STRINGS,
+	isRTLLocale,
+} from './localization';
 import { getGBKit } from './bridge';
 
 vi.mock( './bridge' );
@@ -115,4 +123,153 @@ describe( 'configureLocale', () => {
 			[ TEXT_DIRECTION_KEY ]: [ 'ltr' ],
 		} );
 	} );
+
+	it( "registers the host's translations of the editor's own strings", async () => {
+		getGBKit.mockReturnValue( {
+			locale: 'de',
+			hostTranslations: {
+				offlineIndicator: 'Offline arbeiten',
+				// Empty and unknown keys are ignored rather than rendered.
+				loadErrorTitle: '',
+				keyFromANewerHost: 'Unbekannt',
+			},
+		} );
+
+		await configureLocale();
+
+		expect( setLocaleData ).toHaveBeenCalledWith(
+			{ 'Working Offline': [ 'Offline arbeiten' ] },
+			'gutenberg-kit'
+		);
+	} );
 } );
+
+// The English of each host-translated string is written in three places: the
+// editor's `__()` call, Android's string resources, and iOS's lookups. A
+// mismatch would leave that string in English with nothing reporting it.
+describe( 'HOST_TRANSLATED_STRINGS', () => {
+	const rootDir = join(
+		dirname( fileURLToPath( import.meta.url ) ),
+		'../..'
+	);
+	const read = ( path ) => readFileSync( join( rootDir, path ), 'utf8' );
+	const entries = Object.entries( HOST_TRANSLATED_STRINGS );
+
+	it( "covers every string in the editor's own text domain", () => {
+		const { msgids } = findHostDomainCalls( join( rootDir, 'src' ) );
+
+		expect( new Set( msgids ) ).toEqual(
+			new Set( Object.values( HOST_TRANSLATED_STRINGS ) )
+		);
+	} );
+
+	// Host translations are registered by msgid alone, so a string with a
+	// context or plural forms could never be translated.
+	it( "uses only __() in the editor's own text domain", () => {
+		const { unsupported } = findHostDomainCalls( join( rootDir, 'src' ) );
+
+		expect( unsupported ).toEqual( [] );
+	} );
+
+	it( 'matches the English of the Android string resources', () => {
+		const resources = Object.fromEntries(
+			Array.from(
+				read(
+					'android/Gutenberg/src/main/res/values/strings.xml'
+				).matchAll( /<string name="(gbk_web_\w+)">([^<]*)<\/string>/g ),
+				( [ , name, value ] ) => [ name, value.replace( /\\'/g, "'" ) ]
+			)
+		);
+		const mapped = Object.fromEntries(
+			Array.from(
+				read(
+					'android/Gutenberg/src/main/java/org/wordpress/gutenberg/WebEditorStrings.kt'
+				).matchAll( /"(\w+)" to R\.string\.(gbk_web_\w+)/g ),
+				( [ , key, name ] ) => [ key, name ]
+			)
+		);
+
+		for ( const [ key, msgid ] of entries ) {
+			expect( resources[ mapped[ key ] ], key ).toBe( msgid );
+		}
+		expect( Object.keys( mapped ).sort() ).toEqual(
+			Object.keys( HOST_TRANSLATED_STRINGS ).sort()
+		);
+	} );
+
+	it( 'matches the English of the iOS lookups', () => {
+		const source = read(
+			'ios/Sources/GutenbergKit/Sources/EditorLocalization.swift'
+		);
+		const values = Object.fromEntries(
+			Array.from(
+				source.matchAll(
+					/"editor\.web\.(\w+)",\s*bundle: bundle,\s*value: "((?:[^"\\]|\\.)*)"/g
+				),
+				( [ , key, value ] ) => [ key, value.replace( /\\"/g, '"' ) ]
+			)
+		);
+		const sent = Array.from(
+			source.matchAll( /"(\w+)": self\[\.(\w+)\]/g ),
+			( [ , key, enumCase ] ) => {
+				// Each case shares its name with the key the editor reads.
+				expect( enumCase ).toBe( key );
+				return key;
+			}
+		);
+
+		for ( const [ key, msgid ] of entries ) {
+			expect( values[ key ], key ).toBe( msgid );
+		}
+		expect( sent.sort() ).toEqual(
+			Object.keys( HOST_TRANSLATED_STRINGS ).sort()
+		);
+	} );
+} );
+
+// Argument position of the text domain in each `@wordpress/i18n` function.
+const DOMAIN_POSITIONS = { __: 1, _x: 2, _n: 3, _nx: 4 };
+
+/**
+ * Collects the editor's calls in the `gutenberg-kit` text domain.
+ *
+ * @param {string} dir The source directory to search.
+ *
+ * @return {{msgids: string[], unsupported: string[]}} The msgids passed to
+ * `__()`, one per call, and the locations of calls through any other function.
+ */
+function findHostDomainCalls( dir ) {
+	const files = readdirSync( dir, { recursive: true } ).filter(
+		( path ) => /\.jsx?$/.test( path ) && ! /\.test\.jsx?$/.test( path )
+	);
+	const msgids = [];
+	const unsupported = [];
+
+	for ( const file of files ) {
+		const { program } = parseSync(
+			file,
+			readFileSync( join( dir, file ), 'utf8' )
+		);
+		new Visitor( {
+			CallExpression( node ) {
+				const { name } = node.callee;
+				if (
+					node.callee.type !== 'Identifier' ||
+					! Object.hasOwn( DOMAIN_POSITIONS, name ) ||
+					node.arguments[ DOMAIN_POSITIONS[ name ] ]?.value !==
+						'gutenberg-kit'
+				) {
+					return;
+				}
+
+				if ( name === '__' ) {
+					msgids.push( node.arguments[ 0 ].value );
+				} else {
+					unsupported.push( `${ file }: ${ name }()` );
+				}
+			},
+		} ).visit( program );
+	}
+
+	return { msgids, unsupported };
+}

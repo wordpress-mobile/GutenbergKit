@@ -191,6 +191,17 @@ class GBKitGlobalTest {
     }
 
     @Test
+    fun `gives the page the host's translations of its strings`() {
+        val global = GBKitGlobal.fromConfiguration(
+            makeConfiguration(),
+            makeDependencies(),
+            hostTranslations = mapOf("offlineIndicator" to "Offline arbeiten")
+        )
+
+        assertTrue(global.toJsonString().contains(""""hostTranslations":{"offlineIndicator":"Offline arbeiten"}"""))
+    }
+
+    @Test
     fun `maps postStatus from configuration`() {
         val configuration = makeConfiguration(postStatus = "publish")
         val global = GBKitGlobal.fromConfiguration(configuration, makeDependencies())
