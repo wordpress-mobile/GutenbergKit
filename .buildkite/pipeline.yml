@@ -15,10 +15,12 @@ env:
 # requires several contexts by name, so changing one needs a ruleset update.
 steps:
     - label: ':javascript: Build Web Bundle'
+      skip: '$SKIP_BUNDLE'
       key: build
       notify:
           - github_commit_status:
                 context: 'Build Web Bundle'
+            even-if-skipped: true
       command: |
           # Fail fast if any step (including the backgrounded
           # `fetch-translations`, surfaced via `wait`) returns non-zero,
@@ -81,20 +83,24 @@ steps:
           - $NVM_PLUGIN
 
     - label: ':javascript: Lint Web'
+      skip: '$SKIP_WEB_LINT'
       key: lint-web
       notify:
           - github_commit_status:
                 context: 'Lint Web'
+            even-if-skipped: true
       command: make lint-web
       agents:
           queue: default
       plugins: *node_plugins
 
     - label: ':javascript: Check @wordpress Package Versions'
+      skip: '$SKIP_WEB'
       key: check-wp-packages
       notify:
           - github_commit_status:
                 context: 'Check @wordpress Package Versions'
+            even-if-skipped: true
       command: make check-wp-packages
       agents:
           queue: default
@@ -105,6 +111,7 @@ steps:
     # rewording fails this on unrelated PRs, which should see it, not be
     # blocked by it.
     - label: ':javascript: Check Translation Strings'
+      skip: '$SKIP_WEB'
       key: check-translations
       notify:
           - github_commit_status:
@@ -120,20 +127,24 @@ steps:
       plugins: *node_plugins
 
     - label: ':javascript: Test Web Unit'
+      skip: '$SKIP_WEB'
       key: test-web-unit
       notify:
           - github_commit_status:
                 context: 'Test Web Unit'
+            even-if-skipped: true
       command: make test-web-unit
       agents:
           queue: default
       plugins: *node_plugins
 
     - label: ':javascript: Test Web E2E'
+      skip: '$SKIP_WEB'
       key: test-web-e2e
       notify:
           - github_commit_status:
                 context: 'Test Web E2E'
+            even-if-skipped: true
       depends_on: build
       command: |
           buildkite-agent artifact download dist.tar.gz .
@@ -145,9 +156,11 @@ steps:
       plugins: *plugins
 
     - label: ':android: Publish Android Library'
+      skip: '$SKIP_ANDROID_ARTIFACT'
       notify:
           - github_commit_status:
                 context: 'Publish Android Library'
+            even-if-skipped: true
       depends_on: build
       command: |
           buildkite-agent artifact download dist.tar.gz .
@@ -161,29 +174,35 @@ steps:
       plugins: *plugins
 
     - label: ':android: Lint Android'
+      skip: '$SKIP_ANDROID'
       key: lint-android
       notify:
           - github_commit_status:
                 context: 'Lint Android'
+            even-if-skipped: true
       command: make lint-android
       agents:
           queue: android
       plugins: *plugins
 
     - label: ':ios: Lint iOS'
+      skip: '$SKIP_IOS'
       key: lint-ios
       notify:
           - github_commit_status:
                 context: 'Lint iOS'
+            even-if-skipped: true
       command: swiftlint
       agents:
           queue: linter
 
     - label: ':android: Test Android Library Unit'
+      skip: '$SKIP_ANDROID'
       key: test-android-library-unit
       notify:
           - github_commit_status:
                 context: 'Test Android Library Unit'
+            even-if-skipped: true
       depends_on: build
       command: |
           buildkite-agent artifact download dist.tar.gz .
@@ -194,10 +213,12 @@ steps:
       plugins: *plugins
 
     - label: ':ios: Test iOS Library Simulator'
+      skip: '$SKIP_IOS'
       key: test-ios-library-simulator
       notify:
           - github_commit_status:
                 context: 'Test iOS Library Simulator'
+            even-if-skipped: true
       depends_on: build
       # A run takes a few minutes. A stalled run would otherwise hold its agent
       # until it ended: one took 48 minutes to fail.
@@ -211,10 +232,12 @@ steps:
       plugins: *plugins
 
     - label: ':ios: Test iOS Library Host'
+      skip: '$SKIP_IOS_ARTIFACT'
       key: test-ios-library-host
       notify:
           - github_commit_status:
                 context: 'Test iOS Library Host'
+            even-if-skipped: true
       depends_on: build
       command: |
           buildkite-agent artifact download dist.tar.gz .
@@ -225,6 +248,7 @@ steps:
       plugins: *plugins
 
     - label: ':ios: Build iOS Library for App Extensions'
+      skip: '$SKIP_IOS'
       key: build-ios-library-extension-safe
       notify:
           - github_commit_status:
@@ -239,6 +263,7 @@ steps:
       plugins: *plugins
 
     - label: ':ios: Build XCFramework'
+      skip: '$SKIP_IOS_ARTIFACT'
       key: build-ios-resources-xcframework
       notify:
           - github_commit_status:
@@ -262,6 +287,7 @@ steps:
       plugins: *plugins
 
     - label: ':ios: Publish XCFramework to S3'
+      skip: '$SKIP_IOS_ARTIFACT'
       notify:
           - github_commit_status:
                 context: 'Publish XCFramework to S3'
@@ -282,6 +308,7 @@ steps:
       plugins: *plugins
 
     - label: ':ios: Publish PR XCFramework'
+      skip: '$SKIP_IOS_ARTIFACT'
       notify:
           - github_commit_status:
                 context: 'Publish PR XCFramework'
@@ -313,10 +340,12 @@ steps:
       plugins: *plugins
 
     - label: ':ios: Test iOS App E2E'
+      skip: '$SKIP_IOS'
       key: test-ios-app-e2e
       notify:
           - github_commit_status:
                 context: 'Test iOS App E2E'
+            even-if-skipped: true
       depends_on: build
       command: |
           buildkite-agent artifact download dist.tar.gz .
@@ -342,10 +371,12 @@ steps:
       plugins: *plugins
 
     - label: ':android: Test Android App E2E'
+      skip: '$SKIP_ANDROID'
       key: test-android-app-e2e
       notify:
           - github_commit_status:
                 context: 'Test Android App E2E'
+            even-if-skipped: true
       depends_on: build
       command: |
           buildkite-agent artifact download dist.tar.gz .
@@ -366,10 +397,12 @@ steps:
           - 'android/app/build/outputs/connected_android_test_additional_output/**/*'
 
     - label: ':android: Test Android Library E2E'
+      skip: '$SKIP_ANDROID'
       key: test-android-library-e2e
       notify:
           - github_commit_status:
                 context: 'Test Android Library E2E'
+            even-if-skipped: true
       depends_on: build
       command: |
           buildkite-agent artifact download dist.tar.gz .

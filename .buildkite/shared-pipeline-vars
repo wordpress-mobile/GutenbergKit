@@ -16,3 +16,36 @@ export NVM_PLUGIN="automattic/nvm#$NVM_PLUGIN_VERSION"
 export DOCKER_PLUGIN="docker#$DOCKER_PLUGIN_VERSION"
 # The full (non-slim) image, because the JS steps drive npm through `make`.
 export NODE_DOCKER_IMAGE="public.ecr.aws/docker/library/node:$NODE_VERSION-bookworm"
+
+# Resolve the whole push range once. An unverified push, tag or manual build runs in full.
+push_base=''
+if [ "${PIPELINE:-pipeline.yml}" = pipeline.yml ] && [ -z "${BUILDKITE_TAG:-}" ] &&
+   [ "${BUILDKITE_PULL_REQUEST:-}" = false ] && [ "${BUILDKITE_BRANCH:-}" = trunk ]; then
+  case "${BUILDKITE_SOURCE:-}" in
+    webhook|api|trigger_job)
+      push_base=$(.buildkite/commands/push-base.sh) || {
+        echo 'Running the full pipeline because the comparison base is unavailable.' >&2
+        push_base=''
+      }
+      ;;
+  esac
+fi
+for job_type in web web-lint ios android; do
+  skip_var="SKIP_$(printf '%s' "$job_type" | tr 'a-z-' 'A-Z_')"
+  skip_reason=$(.buildkite/commands/should-skip-job.sh "$job_type" "$push_base") || skip_reason=false
+  export "$skip_var=$skip_reason"
+done
+
+# Native and web tests download the bundle. Build it whenever a consumer runs,
+# including when a single comparison fails. Trunk publishes both libraries by SHA.
+SKIP_IOS_ARTIFACT=$SKIP_IOS
+SKIP_ANDROID_ARTIFACT=$SKIP_ANDROID
+if [ -n "$push_base" ]; then
+  SKIP_IOS_ARTIFACT=false
+  SKIP_ANDROID_ARTIFACT=false
+fi
+SKIP_BUNDLE=$SKIP_WEB
+if [ "$SKIP_IOS_ARTIFACT" = false ] || [ "$SKIP_ANDROID_ARTIFACT" = false ]; then
+  SKIP_BUNDLE=false
+fi
+export SKIP_IOS_ARTIFACT SKIP_ANDROID_ARTIFACT SKIP_BUNDLE
