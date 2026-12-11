@@ -90,7 +90,11 @@ export default class EditorPage {
 	 */
 	async clickBlockAppender() {
 		await this.#page
-			.getByRole( 'button', { name: 'Add paragraph block' } )
+			.getByRole( 'button', { name: 'Add default block', exact: true } )
+			// Gutenberg's own appender shares this label inside selected containers.
+			.and(
+				this.#page.locator( '.gutenberg-kit-default-block-appender' )
+			)
 			.click();
 	}
 
