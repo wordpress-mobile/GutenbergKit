@@ -15,5 +15,23 @@ jobs:
         with:
             merge-method: squash
             # Gutenberg updates can break the library, so they always get a human review.
+            #
+            # The Android library's runtime dependencies that WordPress-Android also
+            # declares must not get ahead of WordPress-Android, because Gradle silently
+            # resolves the host app to the higher version. Dependencies only this
+            # library uses are left off on purpose: there is no host version for them
+            # to override.
             denylist: |
-                ["@wordpress/*"]
+                [
+                    "@wordpress/*",
+                    "androidx.activity:activity-compose",
+                    "androidx.appcompat:appcompat",
+                    "androidx.compose:compose-bom",
+                    "androidx.core:core-ktx",
+                    "androidx.webkit:webkit",
+                    "com.google.android.material:material",
+                    "com.google.code.gson:gson",
+                    "com.squareup.okhttp3:okhttp",
+                    "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+                    "org.jsoup:jsoup"
+                ]
