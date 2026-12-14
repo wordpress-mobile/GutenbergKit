@@ -23,10 +23,10 @@ index 1f4b348..02f6c71 100644
  				},
  				onMouseLeave: () => onHover(null),
 diff --git a/node_modules/@wordpress/block-editor/build-module/components/inserter/index.mjs b/node_modules/@wordpress/block-editor/build-module/components/inserter/index.mjs
-index 963b2d2..f67547a 100644
+index 0e91bf8..82287fc 100644
 --- a/node_modules/@wordpress/block-editor/build-module/components/inserter/index.mjs
 +++ b/node_modules/@wordpress/block-editor/build-module/components/inserter/index.mjs
-@@ -39,7 +39,7 @@ const UnforwardedInserterToggle = ({ onToggle, disabled, isOpen, blockTitle, has
+@@ -43,7 +43,7 @@ const UnforwardedInserterToggle = ({ onToggle, disabled, isOpen, blockTitle, has
  	});
  };
  const InserterToggle = forwardRef(UnforwardedInserterToggle);
@@ -35,7 +35,7 @@ index 963b2d2..f67547a 100644
  	const { hasItems, hasSingleBlockType, blockTitle, allowedBlockType, blockToInsert, appenderLabel, targetRootClientId } = useSelect((select) => {
  		const { getBlockRootClientId, hasInserterItems, getAllowedBlocks, getDirectInsertBlock, getBlockListSettings } = select(store$1);
  		const { getBlockVariations, getBlockType } = select(store);
-@@ -152,10 +152,12 @@ const UnforwardedInserter = ({ clientId, rootClientId, disabled, isAppender, pos
+@@ -160,10 +160,12 @@ const UnforwardedInserter = ({ clientId, rootClientId, disabled, isAppender, pos
  		className: "block-editor-inserter",
  		contentClassName: clsx("block-editor-inserter__popover", { "is-quick": isQuick }),
  		popoverProps: {
@@ -62,7 +62,7 @@ index ce655db..c03f2dd 100644
  	});
  };
 diff --git a/node_modules/@wordpress/block-editor/package.json b/node_modules/@wordpress/block-editor/package.json
-index 7535ed8..fcb346d 100644
+index 73d8903..0fb8c6e 100644
 --- a/node_modules/@wordpress/block-editor/package.json
 +++ b/node_modules/@wordpress/block-editor/package.json
 @@ -38,7 +38,9 @@
