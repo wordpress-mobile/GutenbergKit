@@ -32,8 +32,8 @@ updates:
       schedule:
           interval: 'daily'
       groups:
-          # Split by update type so a minor bump, which needs review, does
-          # not hold back patch bumps the auto-merge workflow would land.
+          # Differentiate between minor and patch.
+          # We have a GitHub Action workflow that auto-merges patch bumps.
           ruby-patch:
               update-types: ['patch']
           ruby-minor:
