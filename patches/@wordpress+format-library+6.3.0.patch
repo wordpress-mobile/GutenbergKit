@@ -1,5 +1,5 @@
 diff --git a/node_modules/@wordpress/format-library/package.json b/node_modules/@wordpress/format-library/package.json
-index c023de1..436c03b 100644
+index 4d0595b..a44a77c 100644
 --- a/node_modules/@wordpress/format-library/package.json
 +++ b/node_modules/@wordpress/format-library/package.json
 @@ -36,7 +36,8 @@
