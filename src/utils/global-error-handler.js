@@ -14,7 +14,7 @@ export function setUpGlobalErrorHandlers() {
 			return;
 		}
 
-		if ( isResizeObserverLoopError( event.message ) ) {
+		if ( isResizeObserverLoopError( event ) ) {
 			debug( `Ignored benign browser error: ${ event.message }` );
 			return;
 		}
@@ -63,13 +63,17 @@ export function setUpGlobalErrorHandlers() {
  *
  * Browsers report this when a resize callback triggers further resizes in the
  * same frame; the pending notifications are delivered on the next frame, and
- * the event carries no error object or stack to act on.
+ * the event carries no error object or stack to act on. Requiring the missing
+ * error object keeps thrown errors that merely mention the phrase reportable.
  *
- * @param {string|undefined} message - The message from the error event
+ * @param {ErrorEvent} event - The error event
  * @return {boolean} True if the error is a ResizeObserver loop notice
  */
-function isResizeObserverLoopError( message ) {
-	return message?.includes( 'ResizeObserver loop' ) ?? false;
+function isResizeObserverLoopError( event ) {
+	return (
+		! event.error &&
+		( event.message?.includes( 'ResizeObserver loop' ) ?? false )
+	);
 }
 
 /**

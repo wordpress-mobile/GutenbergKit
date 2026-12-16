@@ -42,6 +42,18 @@ describe( 'setUpGlobalErrorHandlers', () => {
 		);
 	} );
 
+	it( 'reports thrown errors that mention a ResizeObserver loop', () => {
+		const error = new Error( 'ResizeObserver loop limit exceeded' );
+		error.stack = 'Error: ResizeObserver loop limit exceeded';
+
+		dispatchErrorEvent( {
+			message: 'Uncaught Error: ResizeObserver loop limit exceeded',
+			error,
+		} );
+
+		expect( logException ).toHaveBeenCalledWith( error, expect.anything() );
+	} );
+
 	it( 'ignores sanitized cross-origin script errors', () => {
 		dispatchErrorEvent( { message: 'Script error.', error: null } );
 
