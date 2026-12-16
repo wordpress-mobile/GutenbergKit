@@ -46,7 +46,7 @@ See `docs/code/verifying-changes.md` for choosing between web and native checks,
 The project follows WordPress coding standards for JavaScript:
 
 -   **ESLint**: Flat config in `eslint.config.js`, extending `@wordpress/eslint-plugin`'s `recommended` config. Its `test-playwright` config applies to `e2e/` except the `*.test.js` files, which are vitest unit tests rather than Playwright specs.
--   **Prettier**: Uses `@wordpress/prettier-config` for code formatting
+-   **Prettier**: Uses `@wordpress/prettier-config` for code formatting. A Claude Code `PostToolUse` hook (`bin/claude-hooks/prettier.sh`) formats each edited file with the `node_modules` of the checkout that contains it, so run `npm install` in each new worktree.
 
 ### Function Ordering Convention
 
@@ -129,9 +129,10 @@ at commit time.
 
 The hook lints the whole project rather than the edited file — process startup
 dominates the runtime, so scoping the run saves little, and a full run also
-catches violations in files the edit did not name. It relies on the
-`included:`/`excluded:` keys above for scoping, so it reports only GutenbergKit
-violations even when the edited file lives in another working directory.
+catches violations in files the edit did not name. It lints the checkout that
+contains the edited file, so worktrees are linted on their own, and skips files
+in other repositories. Within the checkout, the `included:`/`excluded:` keys
+above scope the run.
 
 ### Commit and Pull Request Guidelines
 
