@@ -6,23 +6,16 @@
 # `--ignore-unknown` skips file types Prettier does not parse (e.g. Swift,
 # Kotlin) without an error.
 #
-# Prettier is resolved from the edited file's checkout rather than
-# `$CLAUDE_PROJECT_DIR`, which stays at the session's starting directory after
-# the session moves into a worktree. Each checkout needs its own `node_modules`
-# because `.prettierrc.cjs` loads `@wordpress/prettier-config` from it.
+# Prettier runs from the edited file's checkout (see `hook_checkout_root`).
+# Each checkout needs its own `node_modules` because `.prettierrc.cjs` loads
+# `@wordpress/prettier-config` from it.
+
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 f=$(jq -r '.tool_input.file_path // empty')
 [ -n "$f" ] || exit 0
 
-root=$(git -C "$(dirname "$f")" rev-parse --show-toplevel 2>/dev/null) || exit 0
-
-# Leave files in other repositories (e.g. sibling working directories) alone.
-# Comparing the shared Git directory still matches every worktree of this one.
-common_dir() {
-    git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null
-}
-[ "$(common_dir "$root")" = "$(common_dir "${CLAUDE_PROJECT_DIR:-.}")" ] || exit 0
-
+root=$(hook_checkout_root "$f") || exit 0
 cd "$root" || exit 0
 
 # A fresh worktree has no `node_modules` until `npm install` runs. Show the user
