@@ -10,9 +10,10 @@ import EditorPage from './editor-page';
 
 const PHONE_VIEWPORT = { width: 390, height: 844 };
 
-// The widths the iOS editor lays out at on 375pt and 320pt screens at the
-// largest text sizes, which the block switcher overflows unless it shifts.
-const NARROW_VIEWPORT_WIDTHS = [ 278, 237 ];
+// A 375pt screen at the default text size, then the widths the iOS editor
+// lays out at on 375pt and 320pt screens at the largest text sizes. Toolbar
+// menus that open at their button's edge overflow these unless they shift.
+const NARROW_VIEWPORT_WIDTHS = [ 375, 278, 237 ];
 
 const TEST_IMAGE_URL = `data:image/png;base64,${ fs
 	.readFileSync(
@@ -98,13 +99,45 @@ test.describe( '@wordpress/block-editor patch', () => {
 					.getByRole( 'button', { name: 'Paragraph', exact: true } )
 					.click();
 
-				const popover = page.locator(
-					'.block-editor-block-switcher__popover .components-popover__content'
+				const { left, right } = await popoverEdges(
+					page.locator(
+						'.block-editor-block-switcher__popover .components-popover__content'
+					)
 				);
-				await expect( popover ).toBeVisible();
-				const box = await popover.boundingBox();
-				expect( box.x ).toBeGreaterThanOrEqual( 0 );
-				expect( box.x + box.width ).toBeLessThanOrEqual( width );
+				expect( left ).toBeGreaterThanOrEqual( 0 );
+				expect( right ).toBeLessThanOrEqual( width );
+			} );
+
+			test( 'keeps the block options menu on screen', async ( {
+				page,
+			} ) => {
+				const editor = new EditorPage( page );
+				await editor.setup();
+
+				await openInserter( page );
+				await page.getByRole( 'searchbox' ).first().fill( 'Accordion' );
+				await page
+					.getByRole( 'option', { name: 'Accordion', exact: true } )
+					.click();
+
+				// The Accordion Item's toolbar is short, so its Options button
+				// sits mid-screen and the toolbar can't scroll the menu into view.
+				const options = page
+					.locator( '.gutenberg-kit-editor-toolbar' )
+					.getByRole( 'button', { name: 'Options' } );
+				await options.click();
+				await page
+					.getByRole( 'menuitem', { name: /^Select parent block/ } )
+					.click();
+				await options.click();
+
+				const { left, right } = await popoverEdges(
+					page.locator(
+						'.block-editor-block-settings-menu__popover .components-popover__content'
+					)
+				);
+				expect( left ).toBeGreaterThanOrEqual( 0 );
+				expect( right ).toBeLessThanOrEqual( width );
 			} );
 		} );
 	}
@@ -266,4 +299,16 @@ function inserterTab( page, name ) {
 	return page
 		.locator( '.block-editor-tabbed-sidebar__tab' )
 		.filter( { hasText: name } );
+}
+
+/**
+ * Measure a popover's horizontal extent once it is visible.
+ *
+ * @param {import('@playwright/test').Locator} popover Popover content locator.
+ * @return {Promise<{left: number, right: number}>} The popover's left and right edges.
+ */
+async function popoverEdges( popover ) {
+	await expect( popover ).toBeVisible();
+	const box = await popover.boundingBox();
+	return { left: box.x, right: box.x + box.width };
 }
