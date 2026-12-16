@@ -8,12 +8,15 @@
 # stderr and exits 2 so Claude Code feeds them back to the model for
 # self-correction.
 #
-# The run is not scoped to the edited file. `.swiftlint.yml` already restricts
-# linting to this project via `included:`/`excluded:`, so a whole-project run
-# needs no path handling of its own: files in sibling working directories and
-# the generated sources under `ios/Sources/GutenbergKit/Gutenberg` are both out
-# of scope by configuration. It also costs about half a second more than a
-# single-file run, since process startup dominates either way.
+# SwiftLint runs from the edited file's checkout (see `hook_checkout_root`),
+# which also skips files in sibling working directories. The run is not scoped
+# to the edited file: `.swiftlint.yml` already restricts linting via
+# `included:`/`excluded:`, so the generated sources under
+# `ios/Sources/GutenbergKit/Gutenberg` are out of scope by configuration. It
+# also costs about half a second more than a single-file run, since process
+# startup dominates either way.
+
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 f=$(jq -r '.tool_input.file_path // empty')
 case "$f" in
@@ -21,7 +24,8 @@ case "$f" in
     *) exit 0 ;;
 esac
 
-cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
+root=$(hook_checkout_root "$f") || exit 0
+cd "$root" || exit 0
 
 # The SwiftPM plugin needs a toolchain. Exit quietly rather than failing the
 # edit when this runs somewhere Xcode isn't available.
