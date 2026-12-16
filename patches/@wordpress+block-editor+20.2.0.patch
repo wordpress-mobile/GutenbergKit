@@ -1,3 +1,17 @@
+diff --git a/node_modules/@wordpress/block-editor/build-module/components/block-settings-menu/block-settings-dropdown.mjs b/node_modules/@wordpress/block-editor/build-module/components/block-settings-menu/block-settings-dropdown.mjs
+index d910903..5f5e205 100644
+--- a/node_modules/@wordpress/block-editor/build-module/components/block-settings-menu/block-settings-dropdown.mjs
++++ b/node_modules/@wordpress/block-editor/build-module/components/block-settings-menu/block-settings-dropdown.mjs
+@@ -19,7 +19,8 @@ import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+ // packages/block-editor/src/components/block-settings-menu/block-settings-dropdown.tsx
+ const POPOVER_PROPS = {
+ 	className: "block-editor-block-settings-menu__popover",
+-	placement: "bottom-start"
++	placement: "bottom-start",
++	shift: true
+ };
+ function CopyMenuItem({ clientIds, onCopy, label, shortcut, eventType = "copy", __experimentalUpdateSelection: updateSelection = false }) {
+ 	const { getBlocksByClientId } = useSelect(store$2);
 diff --git a/node_modules/@wordpress/block-editor/build-module/components/block-switcher/index.mjs b/node_modules/@wordpress/block-editor/build-module/components/block-switcher/index.mjs
 index 15f5388..1bfc8b8 100644
 --- a/node_modules/@wordpress/block-editor/build-module/components/block-switcher/index.mjs

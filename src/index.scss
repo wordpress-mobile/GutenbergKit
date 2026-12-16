@@ -256,6 +256,20 @@ body.gutenberg-kit:not(.is-ios) .block-editor-block-list__layout::selection {
 		// each side, so the zoomed iOS editor's narrowest layouts fit it.
 		min-width: min(274px, calc(100vw - 2px)) !important;
 	}
+
+	// Long labels, e.g., "Select parent block (Accordion)", make the block
+	// options menu wider than the zoomed iOS editor's narrow layouts, so cap
+	// it like the block switcher and let its labels wrap. Wrapping shrinks
+	// the menu's `min-content` width, so the minimum keeps labels on one line
+	// wherever the viewport fits it.
+	.block-editor-block-settings-menu__popover .components-popover__content {
+		min-width: min(320px, calc(100vw - 2px));
+		max-width: calc(100vw - 2px);
+
+		.components-menu-item__item {
+			white-space: normal;
+		}
+	}
 }
 
 // Manually copy styles required by Gutenberg that are provided by the WP Admin
