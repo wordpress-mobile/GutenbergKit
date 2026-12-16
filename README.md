@@ -33,3 +33,5 @@ For integrating GutenbergKit into the WordPress mobile apps specifically, see th
 ## Get Involved
 
 Join the conversation in the [#mobile](https://wordpress.slack.com/archives/C02RQC4LY) channel on [WordPress Slack](https://make.wordpress.org/chat/).
+
+<!-- Verify CI skips on a documentation-only change. -->
