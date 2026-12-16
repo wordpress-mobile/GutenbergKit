@@ -10,6 +10,10 @@ import EditorPage from './editor-page';
 
 const PHONE_VIEWPORT = { width: 390, height: 844 };
 
+// The width the iOS editor lays out at on a 375pt screen at the largest text
+// sizes, which the block switcher overflows unless it shifts.
+const NARROW_VIEWPORT = { width: 278, height: 600 };
+
 const TEST_IMAGE_URL = `data:image/png;base64,${ fs
 	.readFileSync(
 		path.resolve( import.meta.dirname, 'assets/test-image.png' )
@@ -73,6 +77,36 @@ test.describe( '@wordpress/block-editor patch', () => {
 				.getByRole( 'tabpanel', { name: 'Media' } )
 				.getByRole( 'searchbox' )
 		).toBeVisible();
+	} );
+
+	test.describe( 'on a narrow viewport', () => {
+		test.use( { viewport: NARROW_VIEWPORT } );
+
+		test( 'keeps the block switcher on screen', async ( { page } ) => {
+			const editor = new EditorPage( page );
+			await editor.setup( {
+				post: {
+					content:
+						'<!-- wp:paragraph -->\n<p>First</p>\n<!-- /wp:paragraph -->',
+				},
+			} );
+			await editor.selectBlock( 0 );
+
+			await page
+				.locator( '.gutenberg-kit-editor-toolbar' )
+				.getByRole( 'button', { name: 'Paragraph', exact: true } )
+				.click();
+
+			const popover = page.locator(
+				'.block-editor-block-switcher__popover .components-popover__content'
+			);
+			await expect( popover ).toBeVisible();
+			const box = await popover.boundingBox();
+			expect( box.x ).toBeGreaterThanOrEqual( 0 );
+			expect( box.x + box.width ).toBeLessThanOrEqual(
+				NARROW_VIEWPORT.width
+			);
+		} );
 	} );
 
 	test.describe( 'on a touch device', () => {
