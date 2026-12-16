@@ -31,6 +31,10 @@ cd "$root" || exit 0
 # edit when this runs somewhere Xcode isn't available.
 command -v xcrun >/dev/null 2>&1 || exit 0
 
+# Checkouts based before the target was named `lint-ios` can't run it; skip
+# them rather than report make's error as a tooling failure.
+make -n lint-ios >/dev/null 2>&1 || exit 0
+
 out=$(make lint-ios 2>&1)
 status=$?
 
