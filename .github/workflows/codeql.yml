@@ -81,9 +81,9 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v7
 
-            # Match the Xcode version in `.xcode-version` used by the main CI.
-            # Xcode 27 can't be used yet: it ships Swift 6.4, and CodeQL's
-            # Swift extractor supports up to Swift 6.3.
+            # Pin an Xcode whose Swift CodeQL supports, rather than the one in
+            # `.xcode-version` used by the main CI. Xcode 27 ships Swift 6.4,
+            # and CodeQL's Swift extractor supports up to Swift 6.3.
             - name: Select Xcode
               run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
 
