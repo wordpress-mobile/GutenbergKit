@@ -5,7 +5,7 @@
 
 # The ~> modifier is not currently used, but we check for it just in case
 XCODE_VERSION=$(sed 's/^~> *//' .xcode-version)
-CI_TOOLKIT_PLUGIN_VERSION="d6aab8538228fde8ce24d70089c87afaa03ca054"
+CI_TOOLKIT_PLUGIN_VERSION="60ab5a403149e60b398eed7749066c2f340b2005"
 NVM_PLUGIN_VERSION='0.6.0'
 DOCKER_PLUGIN_VERSION='v5.13.0'
 NODE_VERSION=$(sed 's/^v//' .nvmrc)
@@ -18,7 +18,11 @@ export DOCKER_PLUGIN="docker#$DOCKER_PLUGIN_VERSION"
 export NODE_DOCKER_IMAGE="public.ecr.aws/docker/library/node:$NODE_VERSION-bookworm"
 
 # Run all checks if the uploader can't determine the range.
-diff_base=$(command -v buildkite_diff_base >/dev/null 2>&1 && buildkite_diff_base) || diff_base=''
+diff_base=''
+if [ "${PIPELINE:-pipeline.yml}" = pipeline.yml ] && [ -z "${NEW_VERSION:-}" ] &&
+  command -v buildkite_diff_base >/dev/null 2>&1; then
+  diff_base=$(buildkite_diff_base) || diff_base=''
+fi
 SKIP_WEB=$(.buildkite/commands/should-skip-job.sh web "$diff_base") || SKIP_WEB=false
 SKIP_WEB_LINT=$(.buildkite/commands/should-skip-job.sh web-lint "$diff_base") || SKIP_WEB_LINT=false
 SKIP_IOS=$(.buildkite/commands/should-skip-job.sh ios "$diff_base") || SKIP_IOS=false
