@@ -19,3 +19,5 @@ fastlane/             @wordpress-mobile/apps-infra-tooling
 .xcode-version        @wordpress-mobile/apps-infra-tooling
 .java-version         @wordpress-mobile/apps-infra-tooling
 .nvmrc                @wordpress-mobile/apps-infra-tooling
+
+# Validation-only change for #1007.
