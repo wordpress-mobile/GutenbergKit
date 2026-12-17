@@ -1,4 +1,5 @@
 import { logException } from './bridge';
+import { debug } from './logger';
 
 /**
  * Sets up global error handlers to catch and report unhandled errors
@@ -10,6 +11,11 @@ export function setUpGlobalErrorHandlers() {
 		// "Script error." with no filename is the browser's sanitized form of a
 		// cross-origin script error. There is no actionable information, so skip it.
 		if ( event.message === 'Script error.' && ! event.filename ) {
+			return;
+		}
+
+		if ( isResizeObserverLoopError( event ) ) {
+			debug( `Ignored benign browser error: ${ event.message }` );
 			return;
 		}
 
@@ -50,6 +56,24 @@ export function setUpGlobalErrorHandlers() {
 			handledBy: 'unhandledrejection',
 		} );
 	} );
+}
+
+/**
+ * Determines if an error is the browser's ResizeObserver loop notice.
+ *
+ * Browsers report this when a resize callback triggers further resizes in the
+ * same frame; the pending notifications are delivered on the next frame, and
+ * the event carries no error object or stack to act on. Requiring the missing
+ * error object keeps thrown errors that merely mention the phrase reportable.
+ *
+ * @param {ErrorEvent} event - The error event
+ * @return {boolean} True if the error is a ResizeObserver loop notice
+ */
+function isResizeObserverLoopError( event ) {
+	return (
+		! event.error &&
+		( event.message?.includes( 'ResizeObserver loop' ) ?? false )
+	);
 }
 
 /**
