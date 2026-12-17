@@ -78,4 +78,12 @@ describe( 'should-skip-job.sh', () => {
 			] )
 		).toBe( 'false' );
 	} );
+
+	it.each( [
+		'ios/Sources/GutenbergKit/Sources/EditorLocalization.swift',
+		'android/Gutenberg/src/main/res/values/strings.xml',
+		'android/Gutenberg/src/main/java/org/wordpress/gutenberg/WebEditorStrings.kt',
+	] )( 'runs web when %s, which its unit tests read, changes', ( path ) => {
+		expect( decide( 'web', [ path ] ) ).toBe( 'false' );
+	} );
 } );
