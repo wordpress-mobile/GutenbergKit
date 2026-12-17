@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+
 set -eu
 
 run_job() { echo false; exit 0; }
