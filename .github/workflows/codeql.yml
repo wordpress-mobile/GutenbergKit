@@ -63,6 +63,15 @@ jobs:
                   mkdir -p android/Gutenberg/src/main/assets
                   cp ios/Sources/GutenbergKitResources/Gutenberg/supported-locales.json android/Gutenberg/src/main/assets/
 
+            # Compile with a Kotlin CodeQL supports, rather than the newer one in
+            # the version catalog, which matches WordPress-Android. CodeQL's
+            # Kotlin extractor rejects Kotlin 2.4.30 and newer. The check fails
+            # if the catalog's format changes and the rewrite stops applying.
+            - name: Pin Kotlin for CodeQL
+              run: |
+                  sed -i 's/^kotlin = ".*"$/kotlin = "2.4.21"/' android/gradle/libs.versions.toml
+                  grep -qx 'kotlin = "2.4.21"' android/gradle/libs.versions.toml
+
             - name: Build Android project
               # An empty editor URL compiles the bundled editor, which ships, rather than the dev server default.
               run: cd android && ./gradlew compileDebugSources compileDebugUnitTestSources -PGUTENBERG_EDITOR_URL=
