@@ -17,9 +17,7 @@ object TestResources {
         )
 
         possiblePaths.firstOrNull { it.exists() && it.isDirectory }
-            ?: throw IllegalStateException(
-                "Could not find the shared test fixtures. Tried: ${possiblePaths.map { it.absolutePath }}"
-            )
+            ?: error("Could not find the shared test fixtures. Tried: ${possiblePaths.map { it.absolutePath }}")
     }
 
     fun loadResource(name: String): String {
