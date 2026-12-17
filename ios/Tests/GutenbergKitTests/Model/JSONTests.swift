@@ -845,7 +845,7 @@ struct JSONTests {
 
   @Test("Parses JSON object resource file", arguments: objectResourceFiles)
   func parsesJSONObjectResourceFile(name: String) throws {
-    let url = Bundle.module.url(forResource: name, withExtension: "json")!
+    let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "editor")!
     let data = try Data(contentsOf: url)
     let json = try JSON(data)
     #expect(json.isObject)
@@ -853,7 +853,7 @@ struct JSONTests {
 
   @Test("Parses JSON array resource file", arguments: arrayResourceFiles)
   func parsesJSONArrayResourceFile(name: String) throws {
-    let url = Bundle.module.url(forResource: name, withExtension: "json")!
+    let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "editor")!
     let data = try Data(contentsOf: url)
     let json = try JSON(data)
     #expect(json.isArray)

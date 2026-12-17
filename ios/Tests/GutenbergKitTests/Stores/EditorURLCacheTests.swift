@@ -76,7 +76,7 @@ struct EditorURLCacheTests {
 
     @Test("store fileAt URL copies file data")
     func storeFileReadsData() throws {
-        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json")!
+        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json", subdirectory: "editor")!
         let headers: EditorHTTPHeaders = ["Content-Type": "application/json"]
         try cache.store(fileAt: filePath, headers: headers, for: testURL, httpMethod: .GET)
         let expectedData = try Data(contentsOf: filePath)
@@ -85,7 +85,7 @@ struct EditorURLCacheTests {
 
     @Test("store fileAt URL preserves headers")
     func storeFilePreservesHeaders() throws {
-        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json")!
+        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json", subdirectory: "editor")!
         let headers: EditorHTTPHeaders = ["Content-Type": "application/json", "X-Version": "1.0"]
         try cache.store(fileAt: filePath, headers: headers, for: testURL, httpMethod: .GET)
         let retrieved = try cache.response(for: testURL, httpMethod: .GET)
@@ -95,8 +95,8 @@ struct EditorURLCacheTests {
 
     @Test("store fileAt URL twice overwrites prior value")
     func storeFileTwiceOverwrites() throws {
-        let firstFile = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json")!
-        let secondFile = Bundle.module.url(forResource: "post-test-case-163", withExtension: "json")!
+        let firstFile = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json", subdirectory: "editor")!
+        let secondFile = Bundle.module.url(forResource: "post-test-case-163", withExtension: "json", subdirectory: "editor")!
         let headers: EditorHTTPHeaders = [:]
         try cache.store(fileAt: firstFile, headers: headers, for: testURL, httpMethod: .GET)
         try cache.store(fileAt: secondFile, headers: headers, for: testURL, httpMethod: .GET)
@@ -106,7 +106,7 @@ struct EditorURLCacheTests {
 
     @Test("store fileAt URL leaves original file")
     func storeFileKeepsOriginal() throws {
-        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json")!
+        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json", subdirectory: "editor")!
         try cache.store(fileAt: filePath, headers: [:], for: testURL, httpMethod: .GET)
         #expect(FileManager.default.fileExists(at: filePath))
     }
@@ -129,7 +129,7 @@ struct EditorURLCacheTests {
 
     @Test("hasData returns true for existing entry stored via file")
     func hasDataWorksForFileStore() throws {
-        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json")!
+        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json", subdirectory: "editor")!
         try cache.store(fileAt: filePath, headers: [:], for: testURL, httpMethod: .GET)
         #expect(try cache.hasData(for: testURL, httpMethod: .GET) == true)
     }
@@ -237,7 +237,7 @@ struct EditorURLCacheIgnorePolicyTests {
 
     @Test("ignore policy: file store also returns nil")
     func ignorePolicy_fileStoreReturnsNil() throws {
-        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json")!
+        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json", subdirectory: "editor")!
         try cache.store(fileAt: filePath, headers: [:], for: testURL, httpMethod: .GET, currentDate: self.referenceDate)
 
         #expect(try cache.response(for: testURL, httpMethod: .GET, currentDate: self.referenceDate) == nil)
@@ -390,7 +390,7 @@ struct EditorURLCacheMaxAgePolicyTests {
     @Test("maxAge policy: file store respects cache policy")
     func maxAgePolicy_fileStoreRespectsCachePolicy() throws {
         let cache = EditorURLCache(siteId: "test", parentDirectory: .randomTemporaryDirectory, cachePolicy: .maxAge(60))
-        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json")!
+        let filePath = Bundle.module.url(forResource: "post-test-case-1", withExtension: "json", subdirectory: "editor")!
         let expectedData = try Data(contentsOf: filePath)
 
         try cache.store(fileAt: filePath, headers: [:], for: testURL, httpMethod: .GET, currentDate: self.referenceDate)
