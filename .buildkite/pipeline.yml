@@ -428,3 +428,10 @@ steps:
       if: build.branch == "trunk"
       command: .buildkite/cleanup-pr-build-branches.sh
       plugins: *plugins
+
+# Only this push status is used to decide whether the next push can skip checks.
+notify:
+    - github_commit_status:
+          context: buildkite/gutenbergkit/trunk-push
+          blocked_builds_as_pending: true
+      if: build.source == "webhook" && build.branch == "trunk" && build.pull_request.id == null && build.tag == null
