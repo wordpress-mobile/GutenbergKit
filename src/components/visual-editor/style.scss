@@ -1,3 +1,5 @@
+@use "@wordpress/base-styles/colors" as wordpress;
+
 .gutenberg-kit-visual-editor {
 	box-sizing: border-box;
 	flex-shrink: 0;
@@ -75,10 +77,9 @@
 
 .gutenberg-kit-visual-editor__toolbar {
 	bottom: 0;
-	// A zoomed page has a fractional height, which can leave a sub-pixel gap
-	// below the toolbar that shows the content scrolling behind it. Extending
-	// the toolbar's white past the viewport edge covers that gap.
-	box-shadow: 0 4px 0 #fff;
+	// Extends the toolbar's background past the viewport edge, covering the
+	// sub-pixel gap a zoomed page's fractional height can leave below it.
+	box-shadow: 0 4px 0 wordpress.$white;
 	left: 0;
 	position: fixed;
 	right: 0;

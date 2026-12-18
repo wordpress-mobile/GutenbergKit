@@ -94,10 +94,7 @@ test.describe( '@wordpress/block-editor patch', () => {
 				} );
 				await editor.selectBlock( 0 );
 
-				await page
-					.locator( '.gutenberg-kit-editor-toolbar' )
-					.getByRole( 'button', { name: 'Paragraph', exact: true } )
-					.click();
+				await toolbarButton( page, 'Paragraph' ).click();
 
 				const { left, right } = await popoverEdges(
 					page.locator(
@@ -122,9 +119,7 @@ test.describe( '@wordpress/block-editor patch', () => {
 
 				// The Accordion Item's toolbar is short, so its Options button
 				// sits mid-screen and the toolbar can't scroll the menu into view.
-				const options = page
-					.locator( '.gutenberg-kit-editor-toolbar' )
-					.getByRole( 'button', { name: 'Options' } );
+				const options = toolbarButton( page, 'Options' );
 				await options.click();
 				await page
 					.getByRole( 'menuitem', { name: /^Select parent block/ } )
@@ -279,10 +274,20 @@ test.describe( 'mousetrap patch', () => {
  * @param {import('@playwright/test').Page} page Playwright page object.
  */
 async function openInserter( page ) {
-	await page
+	await toolbarButton( page, 'Add block' ).click();
+}
+
+/**
+ * Locate a button in the editor toolbar.
+ *
+ * @param {import('@playwright/test').Page} page Playwright page object.
+ * @param {string}                          name Button name.
+ * @return {import('@playwright/test').Locator} The button locator.
+ */
+function toolbarButton( page, name ) {
+	return page
 		.locator( '.gutenberg-kit-editor-toolbar' )
-		.getByRole( 'button', { name: 'Add block' } )
-		.click();
+		.getByRole( 'button', { name, exact: true } );
 }
 
 /**

@@ -3,6 +3,9 @@
 $baseline-interactive-font-size: 17px;
 // Space reserved for the fixed toolbar overlaying the bottom of the viewport.
 $toolbar-height: 56px;
+// The viewport, less a popover's 1px shift padding on each side, so toolbar
+// popovers fit the zoomed iOS editor's narrowest layouts.
+$popover-max-width: calc(100vw - 2px);
 
 // Reasonable defaults used when theme styles are unavailable
 :root {
@@ -252,19 +255,14 @@ body.gutenberg-kit:not(.is-ios) .block-editor-block-list__layout::selection {
 	/* FIXME: workaround for popover layout – should be fixed differentyl */
 	.components-popover.block-editor-block-switcher__popover
 		.components-popover__content {
-		// Never wider than the viewport, less the popover's 1px shift padding on
-		// each side, so the zoomed iOS editor's narrowest layouts fit it.
-		min-width: min(274px, calc(100vw - 2px)) !important;
+		min-width: min(274px, $popover-max-width) !important;
 	}
 
-	// Long labels, e.g., "Select parent block (Accordion)", make the block
-	// options menu wider than the zoomed iOS editor's narrow layouts, so cap
-	// it like the block switcher and let its labels wrap. Wrapping shrinks
-	// the menu's `min-content` width, so the minimum keeps labels on one line
-	// wherever the viewport fits it.
+	// Cap the options menu and let long labels, e.g., "Select parent block
+	// (Accordion)", wrap. The minimum keeps them on one line where it fits.
 	.block-editor-block-settings-menu__popover .components-popover__content {
-		min-width: min(320px, calc(100vw - 2px));
-		max-width: calc(100vw - 2px);
+		min-width: min(320px, $popover-max-width);
+		max-width: $popover-max-width;
 
 		.components-menu-item__item {
 			white-space: normal;
