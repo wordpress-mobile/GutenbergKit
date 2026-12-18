@@ -1131,8 +1131,10 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
         guard isReady else {
             return
         }
+        // WebKit insets the page by the side safe areas, e.g., in landscape on
+        // a notched iPhone, so the zoomed page must fill only the width between.
         let zoom = EditorTextZoom(
-            viewWidth: webView.bounds.width,
+            viewWidth: webView.bounds.inset(by: webView.safeAreaInsets).width,
             textScale: EditorTextZoom.textScale(for: traitCollection)
         )
         guard zoom != textZoom else {
