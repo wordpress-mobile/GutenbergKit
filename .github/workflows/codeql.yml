@@ -63,6 +63,17 @@ jobs:
                   mkdir -p android/Gutenberg/src/main/assets
                   cp ios/Sources/GutenbergKitResources/Gutenberg/supported-locales.json android/Gutenberg/src/main/assets/
 
+            # Compile with a Kotlin CodeQL supports, rather than the newer one in
+            # the version catalog, which matches WordPress-Android. CodeQL's
+            # Kotlin extractor rejects Kotlin 2.4.30 and newer. The check fails
+            # if the catalog's format changes and the rewrite stops applying.
+            - name: Pin Kotlin for CodeQL
+              env:
+                  KOTLIN_VERSION: 2.4.21
+              run: |
+                  sed -i "s/^kotlin = \".*\"$/kotlin = \"$KOTLIN_VERSION\"/" android/gradle/libs.versions.toml
+                  grep -qxF "kotlin = \"$KOTLIN_VERSION\"" android/gradle/libs.versions.toml
+
             - name: Build Android project
               # An empty editor URL compiles the bundled editor, which ships, rather than the dev server default.
               run: cd android && ./gradlew compileDebugSources compileDebugUnitTestSources -PGUTENBERG_EDITOR_URL=
@@ -81,9 +92,9 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v7
 
-            # Match the Xcode version in `.xcode-version` used by the main CI.
-            # Xcode 27 can't be used yet: it ships Swift 6.4, and CodeQL's
-            # Swift extractor supports up to Swift 6.3.
+            # Pin an Xcode whose Swift CodeQL supports, rather than the one in
+            # `.xcode-version` used by the main CI. Xcode 27 ships Swift 6.4,
+            # and CodeQL's Swift extractor supports up to Swift 6.3.
             - name: Select Xcode
               run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
 
