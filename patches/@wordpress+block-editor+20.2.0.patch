@@ -1,3 +1,15 @@
+diff --git a/node_modules/@wordpress/block-editor/build-module/components/block-alignment-control/ui.mjs b/node_modules/@wordpress/block-editor/build-module/components/block-alignment-control/ui.mjs
+index 78f886a..addda0a 100644
+--- a/node_modules/@wordpress/block-editor/build-module/components/block-alignment-control/ui.mjs
++++ b/node_modules/@wordpress/block-editor/build-module/components/block-alignment-control/ui.mjs
+@@ -36,6 +36,7 @@ function BlockAlignmentUI({ value, onChange, controls, isToolbar, isCollapsed =
+ 			};
+ 		})
+ 	} : {
++		popoverProps: { shift: true },
+ 		toggleProps: description ? { description } : {},
+ 		children: ({ onClose }) => {
+ 			return /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(MenuGroup, {
 diff --git a/node_modules/@wordpress/block-editor/build-module/components/block-settings-menu/block-settings-dropdown.mjs b/node_modules/@wordpress/block-editor/build-module/components/block-settings-menu/block-settings-dropdown.mjs
 index d910903..5f5e205 100644
 --- a/node_modules/@wordpress/block-editor/build-module/components/block-settings-menu/block-settings-dropdown.mjs
@@ -36,6 +48,20 @@ index 634bd87..aa943a7 100644
  			className: "block-editor-block-switcher__popover"
  		},
  		icon: children,
+diff --git a/node_modules/@wordpress/block-editor/build-module/components/duotone-control/index.mjs b/node_modules/@wordpress/block-editor/build-module/components/duotone-control/index.mjs
+index 586952e..8e4ebe0 100644
+--- a/node_modules/@wordpress/block-editor/build-module/components/duotone-control/index.mjs
++++ b/node_modules/@wordpress/block-editor/build-module/components/duotone-control/index.mjs
+@@ -15,7 +15,8 @@ function DuotoneControl({ id: idProp, colorPalette, duotonePalette, disableCusto
+ 	return /* @__PURE__ */ jsx(Dropdown, {
+ 		popoverProps: {
+ 			className: "block-editor-duotone-control__popover",
+-			headerTitle: __("Duotone")
++			headerTitle: __("Duotone"),
++			shift: true
+ 		},
+ 		renderToggle: ({ isOpen, onToggle }) => {
+ 			const openOnArrowDown = (event) => {
 diff --git a/node_modules/@wordpress/block-editor/build-module/components/inserter-list-item/index.mjs b/node_modules/@wordpress/block-editor/build-module/components/inserter-list-item/index.mjs
 index 1f4b348..02f6c71 100644
 --- a/node_modules/@wordpress/block-editor/build-module/components/inserter-list-item/index.mjs
@@ -86,6 +112,18 @@ index 0e91bf8..82287fc 100644
  		expandOnMobile: true,
  		headerTitle: __("Add a block"),
  		renderToggle,
+diff --git a/node_modules/@wordpress/block-editor/build-module/components/media-replace-flow/index.mjs b/node_modules/@wordpress/block-editor/build-module/components/media-replace-flow/index.mjs
+index f3e96d5..8d87287 100644
+--- a/node_modules/@wordpress/block-editor/build-module/components/media-replace-flow/index.mjs
++++ b/node_modules/@wordpress/block-editor/build-module/components/media-replace-flow/index.mjs
+@@ -83,6 +83,7 @@ const MediaReplaceFlow = ({ mediaURL, mediaId, mediaIds, allowedTypes, accept, o
+ 	};
+ 	const gallery = multiple && onlyAllowsImages();
+ 	const mergedPopoverProps = {
++		shift: true,
+ 		...popoverProps,
+ 		variant
+ 	};
 diff --git a/node_modules/@wordpress/block-editor/build-module/components/provider/index.mjs b/node_modules/@wordpress/block-editor/build-module/components/provider/index.mjs
 index ce655db..c03f2dd 100644
 --- a/node_modules/@wordpress/block-editor/build-module/components/provider/index.mjs

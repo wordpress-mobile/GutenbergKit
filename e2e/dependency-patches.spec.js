@@ -21,6 +21,11 @@ const TEST_IMAGE_URL = `data:image/png;base64,${ fs
 	)
 	.toString( 'base64' ) }`;
 
+const PARAGRAPH_CONTENT =
+	'<!-- wp:paragraph -->\n<p>First</p>\n<!-- /wp:paragraph -->';
+
+const IMAGE_CONTENT = `<!-- wp:image -->\n<figure class="wp-block-image"><img src="${ TEST_IMAGE_URL }" alt=""/></figure>\n<!-- /wp:image -->`;
+
 test.describe( '@wordpress/block-editor patch', () => {
 	test( 'opens the inserter when the editor store requests it', async ( {
 		page,
@@ -86,12 +91,7 @@ test.describe( '@wordpress/block-editor patch', () => {
 
 			test( 'keeps the block switcher on screen', async ( { page } ) => {
 				const editor = new EditorPage( page );
-				await editor.setup( {
-					post: {
-						content:
-							'<!-- wp:paragraph -->\n<p>First</p>\n<!-- /wp:paragraph -->',
-					},
-				} );
+				await editor.setup( { post: { content: PARAGRAPH_CONTENT } } );
 				await editor.selectBlock( 0 );
 
 				await toolbarButton( page, 'Paragraph' ).click();
@@ -129,6 +129,66 @@ test.describe( '@wordpress/block-editor patch', () => {
 				const { left, right } = await popoverEdges(
 					page.locator(
 						'.block-editor-block-settings-menu__popover .components-popover__content'
+					)
+				);
+				expect( left ).toBeGreaterThanOrEqual( 0 );
+				expect( right ).toBeLessThanOrEqual( width );
+			} );
+
+			for ( const { menu, content, button, popover } of [
+				{
+					menu: 'block alignment menu',
+					content: PARAGRAPH_CONTENT,
+					button: 'Align block',
+					popover:
+						'.components-popover__content:has(.block-editor-block-alignment-control__menu-group)',
+				},
+				{
+					menu: 'media replace menu',
+					content: IMAGE_CONTENT,
+					button: 'Replace',
+					popover:
+						'.block-editor-media-replace-flow__options .components-popover__content',
+				},
+				{
+					menu: 'duotone picker',
+					content: IMAGE_CONTENT,
+					button: 'Apply duotone filter',
+					popover:
+						'.block-editor-duotone-control__popover .components-popover__content',
+				},
+			] ) {
+				test( `keeps the ${ menu } on screen`, async ( { page } ) => {
+					const editor = new EditorPage( page );
+					await editor.setup( { post: { content } } );
+					await editor.selectBlock( 0 );
+
+					await toolbarButton( page, button ).click();
+
+					const { left, right } = await popoverEdges(
+						page.locator( popover )
+					);
+					expect( left ).toBeGreaterThanOrEqual( 0 );
+					expect( right ).toBeLessThanOrEqual( width );
+				} );
+			}
+
+			test( 'keeps the image link lightbox panel on screen', async ( {
+				page,
+			} ) => {
+				const editor = new EditorPage( page );
+				await editor.setup( { post: { content: IMAGE_CONTENT } } );
+				await editor.selectBlock( 0 );
+
+				// Enabling the lightbox swaps the link menu for a wide panel.
+				await toolbarButton( page, 'Link' ).click();
+				await page
+					.getByRole( 'menuitem', { name: /^Enlarge on click/ } )
+					.click();
+
+				const { left, right } = await popoverEdges(
+					page.locator(
+						'div.block-editor-url-popover__expand-on-click'
 					)
 				);
 				expect( left ).toBeGreaterThanOrEqual( 0 );
