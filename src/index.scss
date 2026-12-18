@@ -268,6 +268,40 @@ body.gutenberg-kit:not(.is-ios) .block-editor-block-list__layout::selection {
 			white-space: normal;
 		}
 	}
+
+	// The image link's "Enlarge on click" panel, less the popover's padding.
+	div.block-editor-url-popover__expand-on-click {
+		min-width: min(350px, calc(#{$popover-max-width} - 16px));
+		white-space: normal;
+	}
+
+	// The Replace popover, whose menu items and URL field are otherwise wider
+	// than the narrowest layouts.
+	.block-editor-media-replace-flow__options .components-popover__content {
+		max-width: $popover-max-width;
+
+		.components-menu-item__item {
+			min-width: 0;
+			white-space: normal;
+		}
+
+		// Less the field's padding.
+		.block-editor-media-flow__url-input .block-editor-link-control {
+			width: min(300px, calc(#{$popover-max-width} - 32px));
+		}
+	}
+
+	// The Duotone popover. Its swatches already spread across the row, so
+	// dropping their fixed gap lets them fit a narrower one.
+	.block-editor-duotone-control__popover.components-popover {
+		> .components-popover__content {
+			width: min(260px, $popover-max-width);
+		}
+
+		.components-circular-option-picker__swatches {
+			column-gap: 0;
+		}
+	}
 }
 
 // Manually copy styles required by Gutenberg that are provided by the WP Admin
