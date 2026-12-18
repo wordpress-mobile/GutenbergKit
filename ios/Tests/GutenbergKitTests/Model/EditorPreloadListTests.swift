@@ -14,7 +14,7 @@ struct EditorPreloadListTests {
   }
 
   private func loadExpectedJSON(_ name: String) throws -> JSON {
-    let url = Bundle.module.url(forResource: name, withExtension: "json")!
+    let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "editor")!
     let data = try Data(contentsOf: url)
     return try JSON(data)
   }

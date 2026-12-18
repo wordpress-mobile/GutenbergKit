@@ -3,25 +3,21 @@ package org.wordpress.gutenberg.model
 import java.io.File
 
 /**
- * Helper object to access shared test resources from the iOS test folder.
+ * Helper object to access the test fixtures shared with the iOS tests.
  */
 object TestResources {
     private val resourcesDir: File by lazy {
-        // Navigate from android module to the shared iOS test resources
-        // Try multiple strategies to find the resources
         val possiblePaths = listOf(
             // When running from android directory
-            File(System.getProperty("user.dir"), "../ios/Tests/GutenbergKitTests/Resources"),
+            File(System.getProperty("user.dir"), "../test-fixtures/editor"),
             // When running from project root
-            File(System.getProperty("user.dir"), "ios/Tests/GutenbergKitTests/Resources"),
+            File(System.getProperty("user.dir"), "test-fixtures/editor"),
             // When running from Gutenberg module directory
-            File(System.getProperty("user.dir"), "../../ios/Tests/GutenbergKitTests/Resources")
+            File(System.getProperty("user.dir"), "../../test-fixtures/editor")
         )
 
         possiblePaths.firstOrNull { it.exists() && it.isDirectory }
-            ?: throw IllegalStateException(
-                "Could not find iOS test resources. Tried: ${possiblePaths.map { it.absolutePath }}"
-            )
+            ?: error("Could not find the shared test fixtures. Tried: ${possiblePaths.map { it.absolutePath }}")
     }
 
     fun loadResource(name: String): String {

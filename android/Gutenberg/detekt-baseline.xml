@@ -75,7 +75,6 @@
     <ID>UnusedParameter:EditorService.kt$EditorService.Companion$coroutineScope: CoroutineScope</ID>
     <ID>UnusedPrivateMember:GutenbergView.kt$GutenbergView.Companion$private fun cleanupWarmup()</ID>
     <ID>UnusedPrivateProperty:GutenbergView.kt$GutenbergView.Companion$private const val ASSET_LOADING_TIMEOUT_MS = 5000L</ID>
-    <ID>UseCheckOrError:TestResources.kt$TestResources$throw IllegalStateException( "Could not find iOS test resources. Tried: ${possiblePaths.map { it.absolutePath }}" )</ID>
     <ID>UseRequire:EditorAssetsLibrary.kt$EditorAssetsLibrary$throw IllegalArgumentException("Unsupported URL for caching: $httpURL")</ID>
     <ID>VariableNaming:HttpServer.kt$HttpServer$private val TAG = "GutenbergKit.HTTP"</ID>
   </CurrentIssues>

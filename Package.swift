@@ -49,7 +49,8 @@ let package = Package(
             path: "ios/Tests/GutenbergKitTests",
             exclude: [],
             resources: [
-                .process("Resources")
+                .process("Resources"),
+                .copy("../../../test-fixtures/editor")
             ]
         ),
         .testTarget(

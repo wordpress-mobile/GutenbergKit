@@ -20,8 +20,9 @@ case "$1" in
     # Prettier also checks Markdown documentation.
     patterns=('.github/CODEOWNERS' 'ios/*' 'android/*')
     ;;
-  web | android) ;;
+  web) ;;
   ios) patterns+=('android/*') ;;
+  android) patterns+=('ios/*') ;;
   *) exit 15 ;;
 esac
 
