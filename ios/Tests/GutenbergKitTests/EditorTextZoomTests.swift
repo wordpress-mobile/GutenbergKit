@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import Testing
 
 #if canImport(UIKit)
@@ -17,14 +18,14 @@ struct EditorTextZoomTests {
         let zoom = EditorTextZoom(viewWidth: 375, textScale: 1)
         #expect(zoom.layoutWidth == nil)
         #expect(zoom.zoom == 1)
-        #expect(zoom.viewportContent == EditorTextZoom.defaultViewport)
+        #expect(zoom.viewportContent == nil)
     }
 
     @Test("leaves the page unzoomed at smaller text sizes")
     func smallerTextSize() {
         let zoom = EditorTextZoom(viewWidth: 375, textScale: 0.82)
         #expect(zoom.layoutWidth == nil)
-        #expect(zoom.viewportContent == EditorTextZoom.defaultViewport)
+        #expect(zoom.viewportContent == nil)
     }
 
     @Test("leaves the page unzoomed before the web view has a width")
@@ -68,24 +69,32 @@ struct EditorTextZoomTests {
 
     // MARK: - Script
 
-    @Test("rewrites the page's viewport tag")
-    func script() {
-        let zoom = EditorTextZoom(viewWidth: 375, textScale: 1.35)
-        #expect(
-            zoom.script
-                == "document.querySelector('meta[name=\"viewport\"]')?.setAttribute('content', '\(zoom.viewportContent)');"
-        )
+    @Test("zooms the page, then restores its own viewport")
+    func scriptRestoresViewport() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+            var meta = { content: 'page viewport', dataset: {} };
+            var document = { querySelector: () => meta };
+            """)
+        let zoomed = EditorTextZoom(viewWidth: 375, textScale: 1.35)
+
+        context.evaluateScript(zoomed.script)
+        #expect(context.evaluateScript("meta.content").toString() == zoomed.viewportContent)
+
+        // A second zoom must not save the zoomed content as the page's own.
+        context.evaluateScript(EditorTextZoom(viewWidth: 402, textScale: 1.35).script)
+        context.evaluateScript(EditorTextZoom.unzoomed.script)
+        #expect(context.evaluateScript("meta.content").toString() == "page viewport")
+        #expect(context.exception == nil)
     }
 
-    @Test("restores the viewport the editor's HTML declares")
-    func defaultViewportMatchesHTML() throws {
-        // `ios/Tests/GutenbergKitTests/` holds this file.
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 {
-            root.deleteLastPathComponent()
-        }
-        let html = try String(contentsOf: root.appending(path: "src/index.html"), encoding: .utf8)
-        #expect(html.contains("content=\"\(EditorTextZoom.defaultViewport)\""))
+    @Test("ignores a page without a viewport tag")
+    func scriptWithoutViewport() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("var document = { querySelector: () => null };")
+
+        context.evaluateScript(EditorTextZoom(viewWidth: 375, textScale: 1.35).script)
+        #expect(context.exception == nil)
     }
 
     // MARK: - Text Scale

@@ -14,8 +14,8 @@ struct EditorTextZoom: Equatable {
     /// Caps the zoom so phone layouts stay usable; covers text sizes up to XXXL in full.
     static let maximumZoom: CGFloat = 1.35
 
-    /// The viewport `src/index.html` declares, restored at the default text size.
-    static let defaultViewport = "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    /// The zoom of a freshly loaded page, which declares its own viewport.
+    static let unzoomed = EditorTextZoom(viewWidth: 0, textScale: 1)
 
     /// The page's layout width in CSS pixels, or `nil` when the page isn't zoomed.
     let layoutWidth: Int?
@@ -42,18 +42,20 @@ struct EditorTextZoom: Equatable {
         self.zoom = viewWidth / width
     }
 
-    /// The `content` of the page's viewport tag. The scale is locked so the page
-    /// can't be pinch-zoomed away from it.
-    var viewportContent: String {
+    /// The `content` of the page's viewport tag, or `nil` for the page's own. The
+    /// scale is locked so the page can't be pinch-zoomed away from it.
+    var viewportContent: String? {
         guard let layoutWidth else {
-            return Self.defaultViewport
+            return nil
         }
         return "width=\(layoutWidth), initial-scale=\(zoom), minimum-scale=\(zoom), maximum-scale=\(zoom), user-scalable=no"
     }
 
-    /// Applies the zoom by rewriting the page's viewport tag.
+    /// Applies the zoom by rewriting the page's viewport tag, saving the page's
+    /// own content the first time so it can be restored.
     var script: String {
-        "document.querySelector('meta[name=\"viewport\"]')?.setAttribute('content', '\(viewportContent)');"
+        let content = viewportContent.map { "'\($0)'" } ?? "meta.dataset.unzoomedContent"
+        return "(meta => { if (meta) { meta.dataset.unzoomedContent ??= meta.content; meta.content = \(content); } })(document.querySelector('meta[name=\"viewport\"]'));"
     }
 }
 

@@ -118,8 +118,8 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
     /// Used by `EditorViewController.warmup()` to reduce first-render latency.
     private let isWarmupMode: Bool
 
-    /// The zoom last applied to the page, to skip layout passes that don't change it.
-    private var textZoom: EditorTextZoom?
+    /// The zoom the page has, to skip layout passes that don't change it.
+    private var textZoom = EditorTextZoom.unzoomed
 
     /// Transforms media before upload — resize, transcode, strip EXIF.
     ///
@@ -1088,18 +1088,20 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
     /// **Important**: Only after this method completes is it safe to call JS `editor` APIs
     ///
     private func didLoadEditor() {
+        let isReload = isReady
+        isReady = true
+
+        // A loaded page, including a reload, declares its own viewport. Zooming
+        // it before the web view fades in keeps the page from visibly re-wrapping.
+        textZoom = .unzoomed
+        updateTextZoom()
+
         // Guard against multiple onEditorLoaded events (e.g., from location.reload())
-        guard !self.isReady else {
-            // A reload restores the page's own viewport tag, undoing the zoom.
-            updateTextZoom(pageDidLoad: true)
+        guard !isReload else {
             return
         }
 
         self.hideActivityView()
-        self.isReady = true
-
-        // Zoom while the web view is still hidden, so the page doesn't visibly re-wrap.
-        updateTextZoom(pageDidLoad: true)
 
         // The web editor always starts in visual mode, so restore code editor
         // mode when the host enabled it, including after a reload.
@@ -1125,10 +1127,7 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
     }
 
     /// Zooms the page to match the system text size and the web view's width.
-    ///
-    /// - Parameter pageDidLoad: Whether the page just loaded with its own viewport
-    ///   tag, so the zoom must be applied even if it hasn't changed.
-    private func updateTextZoom(pageDidLoad: Bool = false) {
+    private func updateTextZoom() {
         guard isReady else {
             return
         }
@@ -1136,14 +1135,10 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
             viewWidth: webView.bounds.width,
             textScale: EditorTextZoom.textScale(for: traitCollection)
         )
-        guard pageDidLoad || zoom != textZoom else {
+        guard zoom != textZoom else {
             return
         }
         textZoom = zoom
-        // A freshly loaded page already declares the default viewport.
-        if pageDidLoad && zoom.layoutWidth == nil {
-            return
-        }
         evaluate(zoom.script)
     }
 
