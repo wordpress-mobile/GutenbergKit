@@ -26,7 +26,7 @@ okhttp = "5.5.1"
 detekt = "1.23.8"
 buildkite-test-collector = "0.4.1"
 androidsvg = "1.4"
-json = "20260814"
+json = "20261213"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
