@@ -57,7 +57,20 @@ class EditorInteractionTest {
     @Test
     fun testUndoRedoAfterTyping() {
         EditorTestHelpers.navigateToEditor(composeTestRule)
+        // This test fails now and then with an undo that reverts something
+        // other than the typing; the log shows what that was.
+        EditorTestHelpers.startEditorActivityLog()
+        try {
+            undoAndRedoAfterTyping()
+        } catch (error: AssertionError) {
+            throw AssertionError(
+                "${error.message}\n\nEditor activity:\n${EditorTestHelpers.readEditorActivityLog()}",
+                error
+            )
+        }
+    }
 
+    private fun undoAndRedoAfterTyping() {
         // On a fresh editor, both buttons should be disabled.
         EditorTestHelpers.assertDisabled(composeTestRule, "Undo")
         EditorTestHelpers.assertDisabled(composeTestRule, "Redo")
@@ -88,7 +101,7 @@ class EditorInteractionTest {
         // Verify the last typed text was undone.
         val afterUndo = EditorTestHelpers.readTitleAndContent(composeTestRule)
         assertFalse(
-            "Content should not contain undone text but got \"${afterUndo.content}\"",
+            "Content should not contain undone text but got \"${afterUndo.content}\" (title \"${afterUndo.title}\")",
             afterUndo.content.contains("World")
         )
 
