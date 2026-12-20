@@ -233,6 +233,9 @@ steps:
 
     - label: ':ios: Test iOS Library Host'
       skip: '$SKIP_IOS_ARTIFACT'
+      # A release tag's `Package.swift` fetches the iOS-only resources
+      # XCFramework, which can't build for the macOS host.
+      if: build.tag == null
       key: test-ios-library-host
       notify:
           - github_commit_status:
@@ -264,6 +267,8 @@ steps:
 
     - label: ':ios: Build XCFramework'
       skip: '$SKIP_IOS_ARTIFACT'
+      # Every step that uses it skips tag builds.
+      if: build.tag == null
       key: build-ios-resources-xcframework
       notify:
           - github_commit_status:
