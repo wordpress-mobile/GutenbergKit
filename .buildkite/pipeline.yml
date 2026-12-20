@@ -385,6 +385,10 @@ steps:
           start-android-emulator \
               --system-image "system-images;android-34;google_apis;arm64-v8a" \
               --device "pixel_5"
+          # Play services restarts itself about a minute after a fresh boot, and
+          # Android kills the test process with it when the app uses its fonts
+          # provider. The tests don't need it.
+          adb shell pm disable-user --user 0 com.google.android.gms
           echo "--- :android: Running Android instrumented tests"
           make test-android-app-e2e
       agents:
@@ -411,6 +415,9 @@ steps:
           start-android-emulator \
               --system-image "system-images;android-34;google_apis;arm64-v8a" \
               --device "pixel_5"
+          # As in Test Android App E2E: keep Play services' restart from killing
+          # the test process.
+          adb shell pm disable-user --user 0 com.google.android.gms
           make test-android-library-e2e
       agents:
           queue: mac-metal
