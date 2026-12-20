@@ -3,6 +3,7 @@ package org.wordpress.gutenberg
 import android.os.Looper
 import android.view.View
 import android.webkit.RenderProcessGoneDetail
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -30,7 +31,12 @@ class GutenbergViewRenderProcessGoneTest {
         EditorDependencies.empty,
         testScope,
         RuntimeEnvironment.getApplication()
-    ).also { shadowOf(Looper.getMainLooper()).idle() }
+    ).also { view ->
+        // Runs the editor page's setup in place, so idling the main looper
+        // finishes each load instead of racing a background thread.
+        view.backgroundDispatcher = Dispatchers.Unconfined
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     /** The editor document, mirroring the fallback in `loadEditor`. */
     private val editorUrl = BuildConfig.GUTENBERG_EDITOR_URL
