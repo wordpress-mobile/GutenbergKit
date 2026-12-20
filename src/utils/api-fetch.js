@@ -1372,7 +1372,10 @@ async function parseResponse( response, isOk ) {
 		throw {
 			code: 'invalid_json',
 			message: __( 'The response is not a valid JSON response.' ),
-			data: { status: response.status },
+			data: {
+				status: response.status,
+				redirected: response.redirected,
+			},
 		};
 	}
 
