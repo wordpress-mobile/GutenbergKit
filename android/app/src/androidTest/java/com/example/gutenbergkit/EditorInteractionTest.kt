@@ -62,11 +62,12 @@ class EditorInteractionTest {
         EditorTestHelpers.startEditorActivityLog()
         try {
             undoAndRedoAfterTyping()
-        } catch (error: AssertionError) {
-            throw AssertionError(
-                "${error.message}\n\nEditor activity:\n${EditorTestHelpers.readEditorActivityLog()}",
-                error
-            )
+        } catch (error: Throwable) {
+            // Wait timeouts aren't `AssertionError`s, and a WebView that can't
+            // be reached must not replace the failure that found it so.
+            val log = runCatching { EditorTestHelpers.readEditorActivityLog() }
+                .getOrElse { "unavailable: $it" }
+            throw AssertionError("$error\n\nEditor activity:\n$log", error)
         }
     }
 
