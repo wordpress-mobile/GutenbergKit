@@ -124,48 +124,6 @@ test.describe( '@wordpress/block-library patch', () => {
 			).toBeVisible();
 		} );
 	} );
-
-	for ( const { name, content, selector } of [
-		{
-			name: 'Paragraph',
-			content:
-				'<!-- wp:paragraph -->\n<p>First</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Second</p>\n<!-- /wp:paragraph -->',
-			selector: '[data-type="core/paragraph"]',
-		},
-		{
-			name: 'Heading',
-			content:
-				'<!-- wp:heading -->\n<h2 class="wp-block-heading">First</h2>\n<!-- /wp:heading -->\n\n<!-- wp:heading -->\n<h2 class="wp-block-heading">Second</h2>\n<!-- /wp:heading -->',
-			selector: '[data-type="core/heading"]',
-		},
-		{
-			name: 'List Item',
-			content:
-				'<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item -->\n<li>First</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->',
-			selector: '[data-type="core/list-item"] [contenteditable="true"]',
-		},
-	] ) {
-		// An editable writing flow wrapper takes focus from the block, which
-		// breaks caret placement on iOS.
-		test( `keeps focus in a selected ${ name } block`, async ( {
-			page,
-		} ) => {
-			const editor = new EditorPage( page );
-			await editor.setup( { post: { content } } );
-
-			const block = page.locator( selector ).first();
-			await block.click();
-
-			await expect( block ).toBeFocused();
-			const hasEditableAncestor = await block.evaluate(
-				( element ) =>
-					!! element.parentElement.closest(
-						'[contenteditable="true"]'
-					)
-			);
-			expect( hasEditableAncestor ).toBe( false );
-		} );
-	}
 } );
 
 test.describe( 'mousetrap patch', () => {

@@ -11,6 +11,7 @@ import { useSelect } from '@wordpress/data';
 import { store as editPostStore } from '@wordpress/edit-post';
 import './style.scss';
 import EditorToolbar from '../editor-toolbar';
+import { useCaretAboveToolbar } from './use-caret-above-toolbar';
 import { useEditorStyles } from './use-editor-styles';
 import { unlock } from '../../lock-unlock';
 import DefaultBlockAppender from '../default-block-appender';
@@ -51,6 +52,8 @@ const VisualEditor = forwardRef( function UnforwardedVisualEditor(
 	ref
 ) {
 	const editorPostTitleRef = useRef();
+
+	useCaretAboveToolbar();
 
 	const {
 		renderingMode,
