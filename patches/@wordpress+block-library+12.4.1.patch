@@ -1,9 +1,9 @@
 diff --git a/node_modules/@wordpress/block-library/build-module/heading/index.mjs b/node_modules/@wordpress/block-library/build-module/heading/index.mjs
-index bc64792..d941306 100644
+index d9c4017..af0f3fe 100644
 --- a/node_modules/@wordpress/block-library/build-module/heading/index.mjs
 +++ b/node_modules/@wordpress/block-library/build-module/heading/index.mjs
-@@ -14,7 +14,6 @@ const { editableRootKey } = unlock(privateApis);
- const { name } = metadata;
+@@ -15,7 +15,6 @@ const metadata = blockJson;
+ const { name } = blockJson;
  const settings = {
  	icon: heading,
 -	[editableRootKey]: true,
@@ -11,24 +11,24 @@ index bc64792..d941306 100644
  		content: __("Code is Poetry"),
  		level: 2,
 diff --git a/node_modules/@wordpress/block-library/build-module/image/image.mjs b/node_modules/@wordpress/block-library/build-module/image/image.mjs
-index 32a12d8..7f2cf67 100644
+index baa6907..652abc8 100644
 --- a/node_modules/@wordpress/block-library/build-module/image/image.mjs
 +++ b/node_modules/@wordpress/block-library/build-module/image/image.mjs
-@@ -195,7 +195,7 @@ function Image({ temporaryURL, isSideloading, attributes, setAttributes, isSingl
- 	const hasNonContentControls = blockEditingMode === "default";
+@@ -197,7 +197,7 @@ function Image({ temporaryURL, isSideloading, isCaptionForcedOutside, attributes
  	const isContentOnlyMode = blockEditingMode === "contentOnly";
  	const showDimensionsControls = allowResize && hasNonContentControls;
+ 	const showCaptionPosition = !!url && hasNonContentControls && !isDecorative;
 -	const isResizable = allowResize && hasNonContentControls && !isWideAligned && isLargeViewport;
 +	const isResizable = allowResize && hasNonContentControls && !isWideAligned;
  	const isUploading = !!temporaryURL || isSideloading;
  	const imageSizeOptions = imageSizes.filter(({ slug }) => image?.media_details?.sizes?.[slug]?.source_url).map(({ name, slug }) => ({
  		value: slug,
 diff --git a/node_modules/@wordpress/block-library/build-module/list-item/index.mjs b/node_modules/@wordpress/block-library/build-module/list-item/index.mjs
-index 3c5e3c8..409b137 100644
+index e80aa7b..26fe061 100644
 --- a/node_modules/@wordpress/block-library/build-module/list-item/index.mjs
 +++ b/node_modules/@wordpress/block-library/build-module/list-item/index.mjs
-@@ -12,7 +12,6 @@ const { editableRootKey } = unlock(privateApis$1);
- const { name } = metadata;
+@@ -13,7 +13,6 @@ const metadata = blockJson;
+ const { name } = blockJson;
  const settings = {
  	icon: listItem,
 -	[editableRootKey]: true,
@@ -36,22 +36,22 @@ index 3c5e3c8..409b137 100644
  	save,
  	merge(attributes, attributesToMerge) {
 diff --git a/node_modules/@wordpress/block-library/build-module/paragraph/index.mjs b/node_modules/@wordpress/block-library/build-module/paragraph/index.mjs
-index b23b15b..8f13fd4 100644
+index 1edfddb..02be555 100644
 --- a/node_modules/@wordpress/block-library/build-module/paragraph/index.mjs
 +++ b/node_modules/@wordpress/block-library/build-module/paragraph/index.mjs
-@@ -13,7 +13,6 @@ const { editableRootKey } = unlock(privateApis);
- const { name } = metadata;
+@@ -14,7 +14,6 @@ const metadata = blockJson;
+ const { name } = blockJson;
  const settings = {
  	icon: paragraph,
 -	[editableRootKey]: true,
  	example: { attributes: { content: __("In a village of La Mancha, the name of which I have no desire to call to mind, there lived not long since one of those gentlemen that keep a lance in the lance-rack, an old buckler, a lean hack, and a greyhound for coursing.") } },
- 	__experimentalLabel(attributes, { context }) {
+ 	label(attributes, { context }) {
  		const customName = attributes?.metadata?.name;
 diff --git a/node_modules/@wordpress/block-library/build/heading/index.cjs b/node_modules/@wordpress/block-library/build/heading/index.cjs
-index 3dd5df6..fc1fb2a 100644
+index 39cde9c..47cca23 100644
 --- a/node_modules/@wordpress/block-library/build/heading/index.cjs
 +++ b/node_modules/@wordpress/block-library/build/heading/index.cjs
-@@ -49,7 +49,6 @@ const { editableRootKey } = (0, ___lock_unlock_ts.unlock)(_wordpress_blocks.priv
+@@ -50,7 +50,6 @@ const metadata = __block_json.default;
  const { name } = __block_json.default;
  const settings = {
  	icon: _wordpress_icons.heading,
@@ -60,10 +60,10 @@ index 3dd5df6..fc1fb2a 100644
  		content: (0, _wordpress_i18n.__)("Code is Poetry"),
  		level: 2,
 diff --git a/node_modules/@wordpress/block-library/build/list-item/index.cjs b/node_modules/@wordpress/block-library/build/list-item/index.cjs
-index 32dff4e..acf7826 100644
+index ef3a42f..c79f0da 100644
 --- a/node_modules/@wordpress/block-library/build/list-item/index.cjs
 +++ b/node_modules/@wordpress/block-library/build/list-item/index.cjs
-@@ -45,7 +45,6 @@ const { editableRootKey } = (0, ___lock_unlock_ts.unlock)(_wordpress_blocks.priv
+@@ -46,7 +46,6 @@ const metadata = __block_json.default;
  const { name } = __block_json.default;
  const settings = {
  	icon: _wordpress_icons.listItem,
@@ -72,14 +72,14 @@ index 32dff4e..acf7826 100644
  	save: __save_tsx.default,
  	merge(attributes, attributesToMerge) {
 diff --git a/node_modules/@wordpress/block-library/build/paragraph/index.cjs b/node_modules/@wordpress/block-library/build/paragraph/index.cjs
-index b9795bd..d084c75 100644
+index 5d804e4..9aa42b7 100644
 --- a/node_modules/@wordpress/block-library/build/paragraph/index.cjs
 +++ b/node_modules/@wordpress/block-library/build/paragraph/index.cjs
-@@ -47,7 +47,6 @@ const { editableRootKey } = (0, ___lock_unlock_ts.unlock)(_wordpress_blocks.priv
+@@ -48,7 +48,6 @@ const metadata = __block_json.default;
  const { name } = __block_json.default;
  const settings = {
  	icon: _wordpress_icons.paragraph,
 -	[editableRootKey]: true,
  	example: { attributes: { content: (0, _wordpress_i18n.__)("In a village of La Mancha, the name of which I have no desire to call to mind, there lived not long since one of those gentlemen that keep a lance in the lance-rack, an old buckler, a lean hack, and a greyhound for coursing.") } },
- 	__experimentalLabel(attributes, { context }) {
+ 	label(attributes, { context }) {
  		const customName = attributes?.metadata?.name;
