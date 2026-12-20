@@ -554,10 +554,17 @@ describe( 'createRelayXMLHttpRequest', () => {
 
 	describe( 'timeout', () => {
 		it( 'tells native code the timeout, which WebKit does not apply', () => {
+			// The header subtracts the time since `send()`, so a clock tick
+			// mid-test would send 499.
+			vi.useFakeTimers( { toFake: [ 'Date' ] } );
 			const xhr = new RelayXMLHttpRequest();
-			xhr.open( 'GET', 'https://example.org/a' );
-			xhr.timeout = 500;
-			xhr.send();
+			try {
+				xhr.open( 'GET', 'https://example.org/a' );
+				xhr.timeout = 500;
+				xhr.send();
+			} finally {
+				vi.useRealTimers();
+			}
 
 			expect( xhr.headersSet() ).toEqual( [
 				[ 'X-GBK-Relay-Timeout', '500' ],
