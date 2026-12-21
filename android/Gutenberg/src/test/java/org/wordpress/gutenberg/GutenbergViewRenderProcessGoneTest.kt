@@ -4,6 +4,7 @@ import android.os.Looper
 import android.view.View
 import android.webkit.RenderProcessGoneDetail
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -146,6 +147,28 @@ class GutenbergViewRenderProcessGoneTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals("the blank web view has no page to reload", editorUrl, shadowOf(view.editorWebView).lastLoadedUrl)
+    }
+
+    // Android's WebView doesn't report a renderer death before its first page, so this
+    // guards against a change in that behavior rather than a sequence seen on devices.
+    @Test
+    fun `a renderer death during the editor's setup stops that setup loading the editor`() {
+        val view = GutenbergView(
+            EditorConfiguration.builder("https://example.com", "https://example.com/wp-json/").build(),
+            EditorDependencies.empty,
+            testScope,
+            RuntimeEnvironment.getApplication()
+        ).also { view ->
+            // Holds the setup until the test scheduler runs it.
+            view.backgroundDispatcher = StandardTestDispatcher(testScope.testScheduler)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        killRenderer(view)
+        testScope.testScheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull("the setup would load the editor behind the crash notice", shadowOf(view.editorWebView).lastLoadedUrl)
     }
 
     @Test

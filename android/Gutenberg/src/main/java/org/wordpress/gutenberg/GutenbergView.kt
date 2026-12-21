@@ -1681,6 +1681,9 @@ class GutenbergView : FrameLayout {
     }
 
     private fun replaceWebView() {
+        // A load still in setup would land on the replacement, which is not set up
+        // to show the editor. Any recovery loads the editor again.
+        editorPageJob?.cancel()
         val deadWebView = webView
         deadWebView.animate().cancel()
         removeView(deadWebView)
