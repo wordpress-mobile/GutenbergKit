@@ -128,6 +128,9 @@ class GutenbergViewTest {
 
     @Test
     fun `onShowFileChooser stores file path callback`() {
+        // Given
+        gutenbergView.setOnFileChooserRequestedListener { _, _ -> }
+
         // When
         gutenbergView.editorWebView.webChromeClient?.onShowFileChooser(
             mockWebView,
@@ -138,6 +141,21 @@ class GutenbergViewTest {
         // Then
         assertEquals("File path callback should be stored",
             mockFilePathCallback, gutenbergView.filePathCallback)
+    }
+
+    @Test
+    fun `onShowFileChooser without a listener lets the WebView cancel the request`() {
+        // When
+        val handled = gutenbergView.editorWebView.webChromeClient?.onShowFileChooser(
+            mockWebView,
+            mockFilePathCallback,
+            mockFileChooserParams
+        )
+
+        // Then
+        assertEquals("Returning false lets the WebView cancel the request", false, handled)
+        assertEquals("File path callback should not be stored",
+            null, gutenbergView.filePathCallback)
     }
 
     @Test
@@ -168,6 +186,7 @@ class GutenbergViewTest {
     @Test
     fun `resetFilePathCallback clears the callback`() {
         // Given
+        gutenbergView.setOnFileChooserRequestedListener { _, _ -> }
         gutenbergView.editorWebView.webChromeClient?.onShowFileChooser(
             mockWebView,
             mockFilePathCallback,

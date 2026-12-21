@@ -712,6 +712,11 @@ class GutenbergView : FrameLayout {
             ): Boolean {
                 // Cancel any existing callback to prevent WebView state corruption
                 filePathCallback?.onReceiveValue(null)
+                filePathCallback = null
+
+                // With no host to present a picker, `false` lets the WebView cancel the
+                // request, so the file input isn't left waiting on a callback.
+                val requestFileChooser = onFileChooserRequested ?: return false
 
                 filePathCallback = newFilePathCallback
                 val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
@@ -732,10 +737,8 @@ class GutenbergView : FrameLayout {
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
 
-                onFileChooserRequested?.let { requestFileChooser ->
-                    handler.post {
-                        launchFileChooser(requestFileChooser, intent, newFilePathCallback)
-                    }
+                handler.post {
+                    launchFileChooser(requestFileChooser, intent, newFilePathCallback)
                 }
                 return true
             }
