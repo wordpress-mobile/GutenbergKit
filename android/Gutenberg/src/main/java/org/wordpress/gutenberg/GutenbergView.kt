@@ -957,11 +957,15 @@ class GutenbergView : FrameLayout {
 
         // Erase all local cookies before loading the URL – we don't want to persist
         // anything between uses – otherwise we might send the wrong cookies
+        val preparedWebView = webView
         CookieManager.getInstance().removeAllCookies {
             CookieManager.getInstance().flush()
             for (cookie in configuration.cookies) {
                 CookieManager.getInstance().setCookie(cookie.key, cookie.value)
             }
+            // A renderer death while cookies clear replaces the web view, and the
+            // replacement isn't set up for the editor. Any recovery loads it again.
+            if (webView !== preparedWebView) return@removeAllCookies
             loadEditorPage(editorUrl)
         }
     }
@@ -1681,6 +1685,9 @@ class GutenbergView : FrameLayout {
     }
 
     private fun replaceWebView() {
+        // A load still in setup would land on the replacement, which is not set up
+        // to show the editor. Any recovery loads the editor again.
+        editorPageJob?.cancel()
         val deadWebView = webView
         deadWebView.animate().cancel()
         removeView(deadWebView)
