@@ -1,5 +1,6 @@
 package org.wordpress.gutenberg
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
@@ -15,12 +16,14 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.MockitoAnnotations
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -135,6 +138,31 @@ class GutenbergViewTest {
         // Then
         assertEquals("File path callback should be stored",
             mockFilePathCallback, gutenbergView.filePathCallback)
+    }
+
+    @Test
+    fun `onShowFileChooser cancels the request when no app can choose files`() {
+        // Given
+        gutenbergView.setOnFileChooserRequestedListener { intent, _ ->
+            throw ActivityNotFoundException("No Activity found to handle $intent")
+        }
+
+        // When
+        gutenbergView.editorWebView.webChromeClient?.onShowFileChooser(
+            mockWebView,
+            mockFilePathCallback,
+            mockFileChooserParams
+        )
+        shadowOf(Looper.getMainLooper()).runToEndOfTasks()
+
+        // Then
+        verify(mockFilePathCallback).onReceiveValue(null)
+        assertEquals("File path callback should be cleared",
+            null, gutenbergView.filePathCallback)
+        assertEquals(
+            RuntimeEnvironment.getApplication().getString(R.string.gbk_file_chooser_unavailable),
+            ShadowToast.getTextOfLatestToast()
+        )
     }
 
     @Test

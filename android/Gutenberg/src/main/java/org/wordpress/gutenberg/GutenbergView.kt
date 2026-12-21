@@ -1,6 +1,7 @@
 package org.wordpress.gutenberg
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -402,6 +403,10 @@ class GutenbergView : FrameLayout {
         latestContentProvider = provider
     }
 
+    /**
+     * Sets the listener that presents a file picker for the editor. It must start the
+     * activity before returning, so the editor can recover when no app handles the intent.
+     */
     fun setOnFileChooserRequestedListener(listener: (Intent, Int) -> Unit) {
         onFileChooserRequested = listener
     }
@@ -727,13 +732,35 @@ class GutenbergView : FrameLayout {
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
 
-                onFileChooserRequested?.let { callback ->
+                onFileChooserRequested?.let { requestFileChooser ->
                     handler.post {
-                        callback(intent, pickImageRequestCode)
+                        launchFileChooser(requestFileChooser, intent, newFilePathCallback)
                     }
                 }
                 return true
             }
+        }
+    }
+
+    /**
+     * Asks the host to present [intent]. When no app can handle it, such as when the system
+     * Files app is disabled, cancels the file input and says so rather than crashing the host.
+     */
+    private fun launchFileChooser(
+        requestFileChooser: (Intent, Int) -> Unit,
+        intent: Intent,
+        callback: ValueCallback<Array<Uri?>?>?
+    ) {
+        try {
+            requestFileChooser(intent, pickImageRequestCode)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No app can handle the file chooser intent", e)
+            // A newer request may have replaced this one; leave that one alone.
+            if (filePathCallback === callback) {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = null
+            }
+            Toast.makeText(context, R.string.gbk_file_chooser_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 
