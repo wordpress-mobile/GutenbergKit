@@ -26,7 +26,7 @@ func waitUntil(
 }
 
 func jsonResource(named name: String) throws -> Data {
-    let url = Bundle.module.url(forResource: name, withExtension: "json")!
+    let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "editor")!
     return try Data(contentsOf: url)
 }
 

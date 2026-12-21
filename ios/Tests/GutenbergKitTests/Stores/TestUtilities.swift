@@ -12,7 +12,7 @@ extension Data {
   }
 
   static func forResource(named name: String, withExtension ext: String = "json") throws -> Data {
-    let url = Bundle.module.url(forResource: name, withExtension: ext)!
+    let url = Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "editor")!
     return try Data(contentsOf: url)
   }
 }
