@@ -2,7 +2,10 @@ package org.wordpress.gutenberg
 
 import android.os.Looper
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.RoboCookieManager
+import android.webkit.ValueCallback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -18,6 +21,9 @@ import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.wordpress.gutenberg.model.EditorConfiguration
 import org.wordpress.gutenberg.model.EditorDependencies
 
@@ -149,8 +155,8 @@ class GutenbergViewRenderProcessGoneTest {
         assertEquals("the blank web view has no page to reload", editorUrl, shadowOf(view.editorWebView).lastLoadedUrl)
     }
 
-    // Android's WebView doesn't report a renderer death before its first page, so this
-    // guards against a change in that behavior rather than a sequence seen on devices.
+    // Web views in one app share a renderer, so another web view's renderer dying
+    // reaches the editor's before its first page loads.
     @Test
     fun `a renderer death during the editor's setup stops that setup loading the editor`() {
         val view = GutenbergView(
@@ -169,6 +175,20 @@ class GutenbergViewRenderProcessGoneTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertNull("the setup would load the editor behind the crash notice", shadowOf(view.editorWebView).lastLoadedUrl)
+    }
+
+    @Test
+    @Config(shadows = [ShadowHoldingCookieManager::class])
+    fun `a renderer death while cookies clear stops the editor loading`() {
+        val view = siteView()
+
+        killRenderer(view)
+        // Clearing cookies finishes later on a device, unlike Robolectric's default.
+        ShadowHoldingCookieManager.manager.finishRemoval()
+        testScope.testScheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull("the editor would load behind the crash notice", shadowOf(view.editorWebView).lastLoadedUrl)
     }
 
     @Test
@@ -216,6 +236,32 @@ class GutenbergViewRenderProcessGoneTest {
         killRenderer(view)
 
         assertEquals(editorUrl, shadowOf(view.editorWebView).lastLoadedUrl)
+    }
+
+    /** A cookie manager that holds `removeAllCookies` callbacks until told to finish. */
+    // Robolectric instantiates shadows, so this can't be an `object`.
+    @Suppress("UtilityClassWithPublicConstructor")
+    @Implements(CookieManager::class)
+    class ShadowHoldingCookieManager {
+        companion object {
+            val manager = HoldingCookieManager()
+
+            @JvmStatic
+            @Implementation
+            fun getInstance(): CookieManager = manager
+        }
+    }
+
+    class HoldingCookieManager : RoboCookieManager() {
+        private val pendingRemovals = mutableListOf<ValueCallback<Boolean>?>()
+
+        override fun removeAllCookies(callback: ValueCallback<Boolean>?) {
+            pendingRemovals += callback
+        }
+
+        fun finishRemoval() {
+            pendingRemovals.toList().also { pendingRemovals.clear() }.forEach { it?.onReceiveValue(true) }
+        }
     }
 
     private class RecordingTitleAndContentCallback : GutenbergView.TitleAndContentCallback {
