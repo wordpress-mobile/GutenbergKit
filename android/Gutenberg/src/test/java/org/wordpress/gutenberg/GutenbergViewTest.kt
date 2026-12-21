@@ -1,5 +1,6 @@
 package org.wordpress.gutenberg
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
@@ -15,12 +16,14 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.MockitoAnnotations
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -125,6 +128,9 @@ class GutenbergViewTest {
 
     @Test
     fun `onShowFileChooser stores file path callback`() {
+        // Given
+        gutenbergView.setOnFileChooserRequestedListener { _, _ -> }
+
         // When
         gutenbergView.editorWebView.webChromeClient?.onShowFileChooser(
             mockWebView,
@@ -138,8 +144,49 @@ class GutenbergViewTest {
     }
 
     @Test
+    fun `onShowFileChooser without a listener lets the WebView cancel the request`() {
+        // When
+        val handled = gutenbergView.editorWebView.webChromeClient?.onShowFileChooser(
+            mockWebView,
+            mockFilePathCallback,
+            mockFileChooserParams
+        )
+
+        // Then
+        assertEquals("Returning false lets the WebView cancel the request", false, handled)
+        assertEquals("File path callback should not be stored",
+            null, gutenbergView.filePathCallback)
+    }
+
+    @Test
+    fun `onShowFileChooser cancels the request when no app can choose files`() {
+        // Given
+        gutenbergView.setOnFileChooserRequestedListener { intent, _ ->
+            throw ActivityNotFoundException("No Activity found to handle $intent")
+        }
+
+        // When
+        gutenbergView.editorWebView.webChromeClient?.onShowFileChooser(
+            mockWebView,
+            mockFilePathCallback,
+            mockFileChooserParams
+        )
+        shadowOf(Looper.getMainLooper()).runToEndOfTasks()
+
+        // Then
+        verify(mockFilePathCallback).onReceiveValue(null)
+        assertEquals("File path callback should be cleared",
+            null, gutenbergView.filePathCallback)
+        assertEquals(
+            RuntimeEnvironment.getApplication().getString(R.string.gbk_file_chooser_unavailable),
+            ShadowToast.getTextOfLatestToast()
+        )
+    }
+
+    @Test
     fun `resetFilePathCallback clears the callback`() {
         // Given
+        gutenbergView.setOnFileChooserRequestedListener { _, _ -> }
         gutenbergView.editorWebView.webChromeClient?.onShowFileChooser(
             mockWebView,
             mockFilePathCallback,

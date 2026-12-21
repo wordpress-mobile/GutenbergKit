@@ -14,6 +14,9 @@
     <string name="gbk_block_inserter_camera">Camera</string>
     <string name="gbk_block_inserter_camera_unavailable">Camera not available on this device</string>
 
+    <!-- File chooser -->
+    <string name="gbk_file_chooser_unavailable">No app is available to choose files.</string>
+
     <!-- Editor states -->
     <string name="gbk_editor_load_failed_title">Failed to load editor</string>
     <string name="gbk_editor_load_failed_unknown_error">Unknown error</string>
