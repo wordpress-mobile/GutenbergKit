@@ -291,6 +291,48 @@ class EditorServiceTest {
     }
 
     @Test
+    fun `prepare uses the bundle on disk when no asset of a new manifest downloads`() = runBlocking {
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = pluginManifestJson
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
+        val service = makeService(httpClient = mockClient)
+
+        val first = service.prepare()
+
+        // A plugin update changes the manifest, and then the connection drops
+        mockClient.manifestJson = pluginManifestJson.replace("plugin.css", "plugin.css?ver=2")
+        mockClient.failingDownloadURLs = setOf(
+            "https://example.com/plugin.js",
+            "https://stats.example.com/w.js",
+            "https://example.com/plugin.css?ver=2"
+        )
+        val second = service.prepare()
+
+        assertEquals(first.assetBundle.id, second.assetBundle.id)
+        assertEquals(1, service.fetchAssetBundleCount())
+    }
+
+    @Test
+    fun `prepare uses the bundle on disk when an asset path is too long to store`() = runBlocking {
+        // A directory name over the file system's 255-byte limit
+        val longPathUrl = "https://example.com/wp-content/plugins/${"a".repeat(300)}/block.js"
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = """
+            {
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"$longPathUrl\"></script>",
+                "styles": "",
+                "allowed_block_types": []
+            }
+        """.trimIndent()
+        val service = makeService(httpClient = mockClient)
+
+        service.prepare()
+        val second = service.prepare()
+
+        assertTrue(second.assetBundle.hasAssetData("https://example.com/plugin.js"))
+    }
+
+    @Test
     fun `prepare reuses a complete bundle without fetching the manifest`() = runBlocking {
         val mockClient = EditorServiceMockHTTPClient()
         mockClient.manifestJson = pluginManifestJson

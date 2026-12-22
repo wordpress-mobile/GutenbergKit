@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -21,6 +22,7 @@ import org.wordpress.gutenberg.model.http.EditorHTTPHeaders
 import org.wordpress.gutenberg.model.http.EditorHttpMethod
 import org.wordpress.gutenberg.stores.EditorAssetsLibrary
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -531,6 +533,60 @@ class EditorAssetsLibraryTest {
         assertEquals(first.bundleRoot, second.bundleRoot)
         assertTrue(second.hasAssetData("https://example.com/plugin.css"))
         assertFalse(second.hasAssetData("https://example.com/plugin.js"))
+    }
+
+    @Test
+    fun `buildBundle adds retried assets to the bundle on disk without rewriting it`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        val manifest = library.fetchManifest()
+        val first = library.buildBundle(manifest)
+
+        // Stands in for a file an editor is reading. Rewriting it would change its timestamp.
+        val cachedStyle = first.assetDataPath("https://example.com/plugin.css")
+        cachedStyle.setLastModified(1_000_000_000_000)
+
+        mockClient.failingDownloadURLs = emptySet()
+        val second = library.buildBundle(manifest)
+
+        assertEquals(first.bundleRoot, second.bundleRoot)
+        assertTrue(second.hasAssetData("https://example.com/plugin.js"))
+        assertEquals(1_000_000_000_000, cachedStyle.lastModified())
+        // No staged file is left behind
+        assertEquals(
+            listOf("plugin.js"),
+            second.assetDataPath("https://example.com/plugin.js").parentFile!!.list()!!
+                .filter { it.startsWith("plugin.js") }
+        )
+    }
+
+    @Test
+    fun `downloadAssetBundle keeps the bundle on disk when no asset of a new manifest downloads`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        val first = library.downloadAssetBundle()
+
+        // The site's manifest changes, and none of its assets can be downloaded
+        mockClient.getResponse = assetManifestJSON.replace("plugin.css", "plugin.css?ver=2").toByteArray()
+        mockClient.failingDownloadURLs = setOf(
+            "https://example.com/plugin.js",
+            "https://example.com/plugin.css?ver=2"
+        )
+
+        assertThrows(IOException::class.java) {
+            runBlocking { library.downloadAssetBundle() }
+        }
+
+        library.cleanup()
+
+        assertEquals(listOf(first.id), library.readAssetBundles().map { it.id })
+        assertTrue(library.readAssetBundles().first().hasAssetData("https://example.com/plugin.css"))
     }
 
     // MARK: - downloadAssetBundle Tests

@@ -21,6 +21,7 @@ import org.wordpress.gutenberg.model.LocalEditorAssetManifest
 import org.wordpress.gutenberg.model.RemoteEditorAssetManifest
 import org.wordpress.gutenberg.model.http.EditorHttpMethod
 import java.io.File
+import java.io.IOException
 import java.net.URL
 import java.util.Date
 import java.util.UUID
@@ -126,8 +127,8 @@ class EditorAssetsLibrary(
      *
      * @param progress An optional callback that receives progress updates as assets are downloaded.
      * @return The downloaded `EditorAssetBundle` containing all cached assets.
-     * @throws Exception if the manifest cannot be fetched. Assets that fail to download are left
-     *         out of the bundle.
+     * @throws Exception if the manifest cannot be fetched, or as described in [buildBundle]. Assets
+     *         that fail to download are left out of the bundle.
      */
     suspend fun downloadAssetBundle(
         progress: EditorProgressCallback? = null
@@ -165,12 +166,14 @@ class EditorAssetsLibrary(
      * Downloads all of the assets for a given manifest and assembles them into a bundle.
      *
      * Assets are downloaded concurrently and stored in a temporary directory. Once all downloads
-     * finish, the bundle is moved to its final location. A failed download leaves that asset out,
-     * unless the bundle on disk for the same manifest has a copy of it.
+     * finish, the bundle is moved to its final location. A failed download leaves that asset out.
      *
      * When a bundle for the same manifest is already on disk, only the assets it lacks are
-     * downloaded, except under [EditorCachePolicy.Ignore], which downloads every asset. If nothing
-     * new is downloaded, the bundle on disk is returned unchanged.
+     * downloaded, except under [EditorCachePolicy.Ignore], which downloads every asset. Each
+     * downloaded asset is then moved into that bundle, which is returned.
+     *
+     * @throws IOException if no asset downloaded and another manifest's bundle is on disk, which
+     *         serves the editor better than a bundle with no assets.
      */
     suspend fun buildBundle(
         manifest: LocalEditorAssetManifest,
@@ -203,6 +206,22 @@ class EditorAssetsLibrary(
             bundleRoot = tempDirectory
         )
 
+        val downloaded = downloadAssets(pending, into = bundle, total = assets.size, progress)
+
+        // An editor may be reading the bundle on disk, so add each asset to it whole rather than
+        // replacing the bundle
+        if (existingBundle != null) {
+            publishAssets(downloaded, from = bundle, into = existingBundle)
+            bundle.bundleRoot.deleteRecursively()
+            return@withContext existingBundle
+        }
+
+        // Saving it would make it the latest bundle, and `cleanup()` would remove the others
+        if (pending.isNotEmpty() && downloaded.isEmpty() && readAssetBundles().isNotEmpty()) {
+            bundle.bundleRoot.deleteRecursively()
+            throw IOException("None of the asset bundle's ${pending.size} assets downloaded")
+        }
+
         // Write the manifest
         bundle.save()
 
@@ -213,42 +232,6 @@ class EditorAssetsLibrary(
             shouldUseThemeStyles = configuration.themeStyles
         )
         bundle.setEditorRepresentation(editorRepresentation)
-
-        // Download concurrently. A failed download leaves that asset out rather than failing the
-        // bundle: content blockers commonly block analytics scripts, and the WebView requests any
-        // asset missing from the bundle from the network.
-        var completed = assets.size - pending.size
-
-        val failed = coroutineScope {
-            pending.map { assetUrl ->
-                async {
-                    val succeeded = try {
-                        fetchAsset(assetUrl, bundle)
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to download asset: $assetUrl", e)
-                        false
-                    }
-                    mutex.withLock {
-                        completed++
-                        progress?.invoke(EditorProgress(completed = completed, total = assets.size))
-                    }
-                    assetUrl.takeUnless { succeeded }
-                }
-            }.awaitAll().filterNotNull()
-        }
-
-        // With nothing newly downloaded, replacing the bundle on disk would only rewrite it
-        if (existingBundle != null && failed.size == pending.size) {
-            bundle.bundleRoot.deleteRecursively()
-            return@withContext existingBundle
-        }
-
-        if (existingBundle != null) {
-            copyAssets(missingAssets(bundle, assets), from = existingBundle, into = bundle)
-        }
 
         // Move bundle to final location
         copyBundle(bundle, bundleRoot(bundle))
@@ -275,8 +258,48 @@ class EditorAssetsLibrary(
             } catch (e: IllegalArgumentException) {
                 Log.w(TAG, "Unexpected asset path: $url", e)
                 false
+            } catch (e: IOException) {
+                // A path the file system rejects, such as a name over its length limit
+                Log.w(TAG, "Unexpected asset path: $url", e)
+                false
             }
         }
+
+    /**
+     * Downloads [assets] concurrently into [into], returning the ones that downloaded.
+     *
+     * A failed download leaves that asset out rather than failing the bundle: content blockers
+     * commonly block analytics scripts, and the WebView requests any asset missing from the
+     * bundle from the network. Progress counts the [total] assets, of which the ones not in
+     * [assets] are already complete.
+     */
+    private suspend fun downloadAssets(
+        assets: List<String>,
+        into: EditorAssetBundle,
+        total: Int,
+        progress: EditorProgressCallback?
+    ): List<String> = coroutineScope {
+        var completed = total - assets.size
+
+        assets.map { assetUrl ->
+            async {
+                val succeeded = try {
+                    fetchAsset(assetUrl, into)
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to download asset: $assetUrl", e)
+                    false
+                }
+                mutex.withLock {
+                    completed++
+                    progress?.invoke(EditorProgress(completed = completed, total = total))
+                }
+                assetUrl.takeIf { succeeded }
+            }
+        }.awaitAll().filterNotNull()
+    }
 
     /**
      * Downloads a single asset and copies it into the temporary bundle directory.
@@ -303,17 +326,29 @@ class EditorAssetsLibrary(
         }
 
     /**
-     * Copies each of [assets] that [from] has into [into].
+     * Moves each of [assets] from [from] into [into], so a reader of [into] finds each asset
+     * either absent or whole.
      */
-    private fun copyAssets(assets: List<String>, from: EditorAssetBundle, into: EditorAssetBundle) {
+    private fun publishAssets(assets: List<String>, from: EditorAssetBundle, into: EditorAssetBundle) {
         for (url in assets) {
+            var staged: File? = null
             try {
-                if (from.hasAssetData(url)) {
-                    from.assetDataPath(url).copyTo(into.assetDataPath(url), overwrite = true)
+                val destination = into.assetDataPath(url)
+                destination.parentFile?.mkdirs()
+
+                // Staged beside its destination, so the rename stays on one file system and is
+                // atomic. A unique name keeps concurrent builds from writing the same file.
+                staged = File(destination.parentFile, "${destination.name}.${UUID.randomUUID()}.download")
+                from.assetDataPath(url).copyTo(staged)
+                if (!staged.renameTo(destination)) {
+                    Log.w(TAG, "Failed to publish asset: $url")
                 }
             } catch (e: Exception) {
                 // The asset reads as missing, so the next prepare retries it
-                Log.w(TAG, "Failed to copy asset: $url", e)
+                Log.w(TAG, "Failed to publish asset: $url", e)
+            } finally {
+                // Gone already if the rename succeeded
+                staged?.delete()
             }
         }
     }
