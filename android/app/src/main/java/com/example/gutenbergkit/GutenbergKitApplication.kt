@@ -18,6 +18,7 @@ import rs.wordpress.api.android.KeystorePasswordTransformer
 import rs.wordpress.api.kotlin.NetworkAvailabilityProvider
 import rs.wordpress.api.kotlin.WpApiClient
 import rs.wordpress.api.kotlin.WpRequestExecutor
+import uniffi.wp_api.ApiUrlResolver
 import uniffi.wp_api.ParsedUrl
 import uniffi.wp_api.WpAuthentication
 import uniffi.wp_api.WpAuthenticationProvider
@@ -148,7 +149,10 @@ class GutenbergKitApplication : Application() {
      * Suspends because the request executor builds an OkHttp client, whose SSL
      * setup is slow work that StrictMode forbids on the main thread.
      */
-    suspend fun createApiClient(account: Account): WpApiClient {
+    suspend fun createApiClient(
+        account: Account,
+        apiUrlResolver: ApiUrlResolver = createApiUrlResolver(account)
+    ): WpApiClient {
         val auth = when (account) {
             is Account.SelfHostedSite -> wpAuthenticationFromUsernameAndPassword(
                 account.username,
@@ -164,21 +168,25 @@ class GutenbergKitApplication : Application() {
             )
         }
 
-        val apiUrlResolver = when (account) {
-            is Account.WpCom -> {
-                val siteId = extractWpComSiteId(account.siteApiRoot)
-                    ?: error("Could not extract WP.com site id from ${account.siteApiRoot}")
-                WpComDotOrgApiUrlResolver(siteId = siteId, baseUrl = WpComBaseUrl.Production)
-            }
-            is Account.SelfHostedSite -> WpOrgSiteApiUrlResolver(
-                apiRootUrl = ParsedUrl.parse(account.siteApiRoot)
-            )
-        }
-
         return WpApiClient(
             apiUrlResolver = apiUrlResolver,
             authProvider = authProvider,
             requestExecutor = requestExecutor
+        )
+    }
+
+    /**
+     * Returns the resolver [createApiClient] uses for the given [account]. Route checks need it
+     * too, because a namespaced site's route index names the site the same way the request did.
+     */
+    fun createApiUrlResolver(account: Account): ApiUrlResolver = when (account) {
+        is Account.WpCom -> {
+            val siteId = extractWpComSiteId(account.siteApiRoot)
+                ?: error("Could not extract WP.com site id from ${account.siteApiRoot}")
+            WpComDotOrgApiUrlResolver(siteId = siteId, baseUrl = WpComBaseUrl.Production)
+        }
+        is Account.SelfHostedSite -> WpOrgSiteApiUrlResolver(
+            apiRootUrl = ParsedUrl.parse(account.siteApiRoot)
         )
     }
 
