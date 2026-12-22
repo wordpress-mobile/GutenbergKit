@@ -280,6 +280,61 @@ object EditorTestHelpers {
 
     // -- Internal Helpers --
 
+    // -- Diagnostics --
+
+    /**
+     * Starts recording, in the page, each change to the editor's mode, undo and
+     * redo availability, title, blocks and focused element, plus each input and
+     * composition event. Read it with [readEditorActivityLog] when a test fails,
+     * to see which change an undo reverted.
+     */
+    fun startEditorActivityLog() {
+        runJs(
+            """
+            if (window.__gbkActivityLog) return 'ok';
+            var log = window.__gbkActivityLog = [];
+            var start = Date.now();
+            var add = function (entry) {
+                if (log.length < 300) log.push((Date.now() - start) + 'ms ' + entry);
+            };
+            var describe = function (el) {
+                if (!el) return 'none';
+                return el.tagName.toLowerCase() +
+                    (el.getAttribute('aria-label') ? '[' + el.getAttribute('aria-label') + ']' : '') +
+                    (el.dataset && el.dataset.type ? '{' + el.dataset.type + '}' : '');
+            };
+            var last = '';
+            wp.data.subscribe(function () {
+                var editor = wp.data.select('core/editor');
+                var blocks = wp.data.select('core/block-editor').getBlocks().map(function (block) {
+                    return block.name + ':' + String(block.attributes.content || '');
+                });
+                var state = 'mode=' + editor.getEditorMode() +
+                    ' undo=' + editor.hasEditorUndo() +
+                    ' redo=' + editor.hasEditorRedo() +
+                    ' title=' + JSON.stringify(editor.getEditedPostAttribute('title')) +
+                    ' blocks=' + JSON.stringify(blocks) +
+                    ' focus=' + describe(document.activeElement);
+                if (state !== last) {
+                    last = state;
+                    add(state);
+                }
+            });
+            ['beforeinput', 'input', 'compositionstart', 'compositionend'].forEach(function (type) {
+                document.addEventListener(type, function (event) {
+                    add(type + (event.inputType ? '/' + event.inputType : '') +
+                        ' data=' + JSON.stringify(event.data) + ' on ' + describe(event.target));
+                }, true);
+            });
+            return 'ok';
+            """.trimIndent()
+        )
+    }
+
+    /** The log [startEditorActivityLog] records, one entry per line. */
+    fun readEditorActivityLog(): String =
+        runJs("return (window.__gbkActivityLog || []).join('\\n');")
+
     /**
      * Executes a JavaScript snippet in the WebView and returns the result as a string.
      * Centralizes the Espresso Web boilerplate shared by all JS helpers.
