@@ -82,9 +82,6 @@ async function loadAssets( html ) {
 		/**
 		 * Exclude WordPress core and Gutenberg assets to avoid loading duplicate
 		 * assets, which causes editor loading failures.
-		 *
-		 * Jetpack 15.3 and later exclude these assets from the endpoint response,
-		 * but older releases ignore the `exclude` parameter.
 		 */
 		if ( isCoreOrGutenbergAsset( asset ) ) {
 			return false;
@@ -138,7 +135,6 @@ function getCoreOrGutenbergInlineScriptIds( assets ) {
 
 	for ( const asset of assets ) {
 		if (
-			asset.nodeName !== 'SCRIPT' ||
 			! asset.id.endsWith( '-js' ) ||
 			! isCoreOrGutenbergAsset( asset )
 		) {

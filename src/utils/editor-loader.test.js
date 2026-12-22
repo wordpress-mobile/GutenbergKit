@@ -11,13 +11,11 @@ describe( 'loadEditorAssets', () => {
 	beforeEach( () => {
 		loadedIds = [];
 
-		// Record each asset instead of loading it, and settle external ones.
+		// Record each asset instead of loading it.
 		vi.spyOn( document.body, 'appendChild' ).mockImplementation(
 			( node ) => {
 				loadedIds.push( node.id );
-				if ( node.src || node.href ) {
-					node.onload();
-				}
+				node.onload();
 				return node;
 			}
 		);
