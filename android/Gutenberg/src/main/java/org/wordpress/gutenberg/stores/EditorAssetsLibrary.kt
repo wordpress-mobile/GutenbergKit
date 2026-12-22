@@ -168,9 +168,9 @@ class EditorAssetsLibrary(
      * finish, the bundle is moved to its final location. A failed download leaves that asset out,
      * unless the bundle on disk for the same manifest has a copy of it.
      *
-     * When a bundle for the same manifest is already on disk, its assets are kept and only the
-     * ones it lacks are downloaded, except under [EditorCachePolicy.Ignore], which downloads every
-     * asset. If nothing new is downloaded, the bundle on disk is returned unchanged.
+     * When a bundle for the same manifest is already on disk, only the assets it lacks are
+     * downloaded, except under [EditorCachePolicy.Ignore], which downloads every asset. If nothing
+     * new is downloaded, the bundle on disk is returned unchanged.
      */
     suspend fun buildBundle(
         manifest: LocalEditorAssetManifest,
@@ -183,6 +183,18 @@ class EditorAssetsLibrary(
         }
 
         val existingBundle = existingBundle(manifest.checksum)
+        val assets = downloadableAssets(manifest)
+        val pending = if (existingBundle != null && cachePolicy != EditorCachePolicy.Ignore) {
+            missingAssets(existingBundle, assets)
+        } else {
+            assets
+        }
+
+        if (existingBundle != null && pending.isEmpty()) {
+            progress?.invoke(EditorProgress(completed = 1, total = 1))
+            return@withContext existingBundle
+        }
+
         val tempDirectory = File(tempStorageRoot, UUID.randomUUID().toString())
         tempDirectory.mkdirs()
 
@@ -202,27 +214,13 @@ class EditorAssetsLibrary(
         )
         bundle.setEditorRepresentation(editorRepresentation)
 
-        val assets = downloadableAssets(manifest)
-
-        // The manifest is unchanged, so the bundle on disk's copies are current. An `Ignore`
-        // build trusts nothing on disk and downloads every asset.
-        if (existingBundle != null && cachePolicy != EditorCachePolicy.Ignore) {
-            copyAssets(assets, from = existingBundle, into = bundle)
-        }
-
-        // Download the remaining assets concurrently. A failed download leaves that asset out of
-        // the bundle rather than failing the bundle: content blockers commonly block analytics
-        // scripts, and the WebView requests any asset missing from the bundle from the network.
-        val pending = missingAssets(bundle)
+        // Download concurrently. A failed download leaves that asset out rather than failing the
+        // bundle: content blockers commonly block analytics scripts, and the WebView requests any
+        // asset missing from the bundle from the network.
         var completed = assets.size - pending.size
-        var downloaded = 0
 
-        if (pending.isEmpty() && assets.isNotEmpty()) {
-            progress?.invoke(EditorProgress(completed = assets.size, total = assets.size))
-        }
-
-        coroutineScope {
-            val downloads = pending.map { assetUrl ->
+        val failed = coroutineScope {
+            pending.map { assetUrl ->
                 async {
                     val succeeded = try {
                         fetchAsset(assetUrl, bundle)
@@ -235,24 +233,21 @@ class EditorAssetsLibrary(
                     }
                     mutex.withLock {
                         completed++
-                        if (succeeded) downloaded++
                         progress?.invoke(EditorProgress(completed = completed, total = assets.size))
                     }
+                    assetUrl.takeUnless { succeeded }
                 }
-            }
-            downloads.awaitAll()
+            }.awaitAll().filterNotNull()
         }
 
-        // With nothing newly downloaded, replacing the bundle on disk gains nothing, and an editor
-        // may be reading from it.
-        if (existingBundle != null && downloaded == 0) {
+        // With nothing newly downloaded, replacing the bundle on disk would only rewrite it
+        if (existingBundle != null && failed.size == pending.size) {
             bundle.bundleRoot.deleteRecursively()
             return@withContext existingBundle
         }
 
-        // For an asset that failed to download, an earlier copy is better than none
         if (existingBundle != null) {
-            copyAssets(missingAssets(bundle), from = existingBundle, into = bundle)
+            copyAssets(missingAssets(bundle, assets), from = existingBundle, into = bundle)
         }
 
         // Move bundle to final location
@@ -264,38 +259,24 @@ class EditorAssetsLibrary(
      * download. A bundle with missing assets is worth rebuilding to retry them.
      */
     fun missingAssets(bundle: EditorAssetBundle): List<String> =
-        downloadableAssets(bundle.manifest).filter { url ->
-            // An asset whose path can't be stored in the bundle can never be downloaded into it
-            try {
-                !bundle.assetDataPath(url).exists()
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "Unexpected asset path: $url", e)
-                false
-            }
-        }
+        missingAssets(bundle, downloadableAssets(bundle.manifest))
 
     /**
      * The assets in [manifest] that belong in its bundle.
      */
     private fun downloadableAssets(manifest: LocalEditorAssetManifest): List<String> =
-        (manifest.scripts + manifest.styles).filter { isSupportedAsset(it) }
+        manifest.assetUrls.filter { isSupportedAsset(it) }
 
-    /**
-     * Copies each of [assets] that [from] has into [into].
-     */
-    private fun copyAssets(assets: List<String>, from: EditorAssetBundle, into: EditorAssetBundle) {
-        for (url in assets) {
+    private fun missingAssets(bundle: EditorAssetBundle, assets: List<String>): List<String> =
+        assets.filter { url ->
+            // An asset whose path can't be stored in the bundle can never be downloaded into it
             try {
-                val source = from.assetDataPath(url)
-                if (source.exists()) {
-                    source.copyTo(into.assetDataPath(url), overwrite = true)
-                }
-            } catch (e: Exception) {
-                // The asset reads as missing, so it's downloaded or retried instead
-                Log.w(TAG, "Failed to copy asset: $url", e)
+                !bundle.hasAssetData(url)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "Unexpected asset path: $url", e)
+                false
             }
         }
-    }
 
     /**
      * Downloads a single asset and copies it into the temporary bundle directory.
@@ -320,6 +301,22 @@ class EditorAssetsLibrary(
 
             response.file
         }
+
+    /**
+     * Copies each of [assets] that [from] has into [into].
+     */
+    private fun copyAssets(assets: List<String>, from: EditorAssetBundle, into: EditorAssetBundle) {
+        for (url in assets) {
+            try {
+                if (from.hasAssetData(url)) {
+                    from.assetDataPath(url).copyTo(into.assetDataPath(url), overwrite = true)
+                }
+            } catch (e: Exception) {
+                // The asset reads as missing, so the next prepare retries it
+                Log.w(TAG, "Failed to copy asset: $url", e)
+            }
+        }
+    }
 
     /**
      * Checks if the given URL is eligible to be downloaded into the local bundle.

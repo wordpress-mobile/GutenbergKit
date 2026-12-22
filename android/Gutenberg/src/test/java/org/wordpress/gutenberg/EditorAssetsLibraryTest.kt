@@ -433,45 +433,18 @@ class EditorAssetsLibraryTest {
         assertEquals(3, mockClient.downloadCallCount)
         assertTrue(bundle.hasAssetData("https://example.com/plugin.js"))
         assertTrue(bundle.hasAssetData("https://example.com/plugin.css"))
+        // The mock writes a partial file before failing, which would be served in place of the
+        // network response
+        assertFalse(bundle.hasAssetData("https://stats.example.com/w.js"))
 
         // The failed asset still counts toward progress, so loading completes
         assertEquals(1.0, progressTracker.updates.last().fractionCompleted, 0.0)
     }
 
     @Test
-    fun `buildBundle leaves out partial files of failed downloads`() = runBlocking {
-        val manifestJSON = """
-            {
-                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"https://stats.example.com/w.js\"></script>",
-                "styles": "",
-                "allowed_block_types": []
-            }
-        """.trimIndent()
-
-        val mockClient = EditorAssetsLibraryMockHTTPClient()
-        mockClient.getResponse = manifestJSON.toByteArray()
-        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
-
-        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
-
-        val bundle = library.buildBundle(library.fetchManifest())
-
-        // A partial file would be served to the editor in place of the network response
-        assertFalse(bundle.hasAssetData("https://stats.example.com/w.js"))
-    }
-
-    @Test
     fun `buildBundle succeeds when every asset download fails`() = runBlocking {
-        val manifestJSON = """
-            {
-                "scripts": "<script src=\"https://example.com/plugin.js\"></script>",
-                "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
-                "allowed_block_types": []
-            }
-        """.trimIndent()
-
         val mockClient = EditorAssetsLibraryMockHTTPClient()
-        mockClient.getResponse = manifestJSON.toByteArray()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
         mockClient.failingDownloadURLs = setOf(
             "https://example.com/plugin.js",
             "https://example.com/plugin.css"
