@@ -1,6 +1,7 @@
 package org.wordpress.gutenberg.stores
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -125,7 +126,8 @@ class EditorAssetsLibrary(
      *
      * @param progress An optional callback that receives progress updates as assets are downloaded.
      * @return The downloaded `EditorAssetBundle` containing all cached assets.
-     * @throws Exception if the manifest cannot be fetched or assets fail to download.
+     * @throws Exception if the manifest cannot be fetched. Assets that fail to download are left
+     *         out of the bundle.
      */
     suspend fun downloadAssetBundle(
         progress: EditorProgressCallback? = null
@@ -163,7 +165,7 @@ class EditorAssetsLibrary(
      * Downloads all of the assets for a given manifest and assembles them into a bundle.
      *
      * Assets are downloaded concurrently and stored in a temporary directory. Once all downloads
-     * complete successfully, the bundle is atomically moved to its final location.
+     * finish, the bundle is moved to its final location. A failed download leaves that asset out.
      */
     suspend fun buildBundle(
         manifest: LocalEditorAssetManifest,
@@ -194,16 +196,22 @@ class EditorAssetsLibrary(
         )
         bundle.setEditorRepresentation(editorRepresentation)
 
-        // Download all assets concurrently. If any download fails, the entire operation fails
-        // (fail-fast). This is intentional: a partial bundle would result in a broken editor
-        // experience, so it's better to fail completely and let the caller retry.
+        // Download all assets concurrently. A failed download leaves that asset out of the bundle
+        // rather than failing the bundle: content blockers commonly block analytics scripts, and
+        // the WebView requests any asset missing from the bundle from the network instead.
         val assets = (manifest.scripts + manifest.styles).filter { isSupportedAsset(it) }
         var completed = 0
 
         coroutineScope {
             val downloads = assets.map { assetUrl ->
                 async {
-                    fetchAsset(assetUrl, bundle)
+                    try {
+                        fetchAsset(assetUrl, bundle)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to download asset: $assetUrl", e)
+                    }
                     mutex.withLock {
                         completed++
                         progress?.invoke(EditorProgress(completed = completed, total = assets.size))
@@ -229,7 +237,13 @@ class EditorAssetsLibrary(
             destinationParent?.mkdirs()
 
             // Download to destination
-            val response = httpClient.download(url, destinationPath)
+            val response = try {
+                httpClient.download(url, destinationPath)
+            } catch (e: Exception) {
+                // The bundle serves any file at this path, so remove a partial download.
+                destinationPath.delete()
+                throw e
+            }
             Log.d(TAG, "Downloaded asset: ${URL(url).path.substringAfterLast('/')}")
 
             response.file

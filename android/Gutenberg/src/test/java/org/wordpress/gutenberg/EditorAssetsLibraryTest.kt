@@ -397,6 +397,88 @@ class EditorAssetsLibraryTest {
         assertEquals(1.0, lastProgress!!.fractionCompleted, 0.0)
     }
 
+    @Test
+    fun `buildBundle succeeds when an asset download fails`() = runBlocking {
+        val manifestJSON = """
+            {
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"https://stats.example.com/w.js\"></script>",
+                "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
+                "allowed_block_types": []
+            }
+        """.trimIndent()
+
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = manifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
+
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+
+        val manifest = library.fetchManifest()
+
+        val progressTracker = ProgressTracker()
+        val bundle = library.buildBundle(manifest) { progress ->
+            progressTracker.append(progress)
+        }
+
+        assertEquals(manifest.checksum, bundle.id)
+        assertEquals(3, mockClient.downloadCallCount)
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.css"))
+
+        // The failed asset still counts toward progress, so loading completes
+        assertEquals(1.0, progressTracker.updates.last().fractionCompleted, 0.0)
+    }
+
+    @Test
+    fun `buildBundle leaves out partial files of failed downloads`() = runBlocking {
+        val manifestJSON = """
+            {
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"https://stats.example.com/w.js\"></script>",
+                "styles": "",
+                "allowed_block_types": []
+            }
+        """.trimIndent()
+
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = manifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
+
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+
+        val bundle = library.buildBundle(library.fetchManifest())
+
+        // A partial file would be served to the editor in place of the network response
+        assertFalse(bundle.hasAssetData("https://stats.example.com/w.js"))
+    }
+
+    @Test
+    fun `buildBundle succeeds when every asset download fails`() = runBlocking {
+        val manifestJSON = """
+            {
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script>",
+                "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
+                "allowed_block_types": []
+            }
+        """.trimIndent()
+
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = manifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf(
+            "https://example.com/plugin.js",
+            "https://example.com/plugin.css"
+        )
+
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+
+        val manifest = library.fetchManifest()
+        val bundle = library.buildBundle(manifest)
+
+        assertEquals(manifest.checksum, bundle.id)
+        assertFalse(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertFalse(bundle.hasAssetData("https://example.com/plugin.css"))
+        assertEquals(1, library.readAssetBundles().size)
+    }
+
     // MARK: - downloadAssetBundle Tests
 
     @Test
@@ -729,6 +811,9 @@ class EditorAssetsLibraryMockHTTPClient : EditorHTTPClientProtocol {
     var downloadedURLs = CopyOnWriteArrayList<String>()
         private set
 
+    /** URLs whose downloads write partial content and then fail, like a dropped connection. */
+    var failingDownloadURLs: Set<String> = emptySet()
+
     private val lock = Any()
 
     override suspend fun download(url: String, destination: File): EditorHTTPClientDownloadResponse {
@@ -739,6 +824,11 @@ class EditorAssetsLibraryMockHTTPClient : EditorHTTPClientProtocol {
 
         // Ensure parent directories exist
         destination.parentFile?.mkdirs()
+
+        if (url in failingDownloadURLs) {
+            destination.writeText("partial")
+            throw java.net.ConnectException("Failed to connect to $url")
+        }
 
         // Write mock content to the destination
         destination.writeText("mock content")
