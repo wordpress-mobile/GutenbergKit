@@ -5,7 +5,7 @@
 
 # The ~> modifier is not currently used, but we check for it just in case
 XCODE_VERSION=$(sed 's/^~> *//' .xcode-version)
-CI_TOOLKIT_PLUGIN_VERSION="8.0.1"
+CI_TOOLKIT_PLUGIN_VERSION="8.4.0"
 NVM_PLUGIN_VERSION='0.6.0'
 DOCKER_PLUGIN_VERSION='v5.13.0'
 NODE_VERSION=$(sed 's/^v//' .nvmrc)
@@ -17,19 +17,23 @@ export DOCKER_PLUGIN="docker#$DOCKER_PLUGIN_VERSION"
 # The full (non-slim) image, because the JS steps drive npm through `make`.
 export NODE_DOCKER_IMAGE="public.ecr.aws/docker/library/node:$NODE_VERSION-bookworm"
 
-# An unavailable push base leaves the pipeline running in full.
-push_base=$(.buildkite/commands/push-base.sh) || push_base=''
-SKIP_WEB=$(.buildkite/commands/should-skip-job.sh web "$push_base") || SKIP_WEB=false
-SKIP_WEB_LINT=$(.buildkite/commands/should-skip-job.sh web-lint "$push_base") || SKIP_WEB_LINT=false
-SKIP_IOS=$(.buildkite/commands/should-skip-job.sh ios "$push_base") || SKIP_IOS=false
-SKIP_ANDROID=$(.buildkite/commands/should-skip-job.sh android "$push_base") || SKIP_ANDROID=false
+# Run all checks if the uploader can't determine the range.
+diff_base=''
+if [ "${PIPELINE:-pipeline.yml}" = pipeline.yml ] && [ -z "${NEW_VERSION:-}" ] &&
+  command -v buildkite_diff_base >/dev/null 2>&1; then
+  diff_base=$(buildkite_diff_base) || diff_base=''
+fi
+SKIP_WEB=$(.buildkite/commands/should-skip-job.sh web "$diff_base") || SKIP_WEB=false
+SKIP_WEB_LINT=$(.buildkite/commands/should-skip-job.sh web-lint "$diff_base") || SKIP_WEB_LINT=false
+SKIP_IOS=$(.buildkite/commands/should-skip-job.sh ios "$diff_base") || SKIP_IOS=false
+SKIP_ANDROID=$(.buildkite/commands/should-skip-job.sh android "$diff_base") || SKIP_ANDROID=false
 export SKIP_WEB SKIP_WEB_LINT SKIP_IOS SKIP_ANDROID
 
 # Native and web tests download the bundle. Build it whenever a consumer runs,
 # including when a single comparison fails. Trunk publishes both libraries by SHA.
 SKIP_IOS_ARTIFACT=$SKIP_IOS
 SKIP_ANDROID_ARTIFACT=$SKIP_ANDROID
-if [ -n "$push_base" ]; then
+if [ "${BUILDKITE_PULL_REQUEST:-}" = false ]; then
   SKIP_IOS_ARTIFACT=false
   SKIP_ANDROID_ARTIFACT=false
 fi
