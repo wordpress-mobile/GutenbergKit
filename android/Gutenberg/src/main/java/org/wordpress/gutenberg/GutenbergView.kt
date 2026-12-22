@@ -322,6 +322,7 @@ class GutenbergView : FrameLayout {
     private var openMediaLibraryListener: OpenMediaLibraryListener? = null
     private var editorDidBecomeAvailableListener: EditorAvailableListener? = null
     private var editorDidBecomeUnavailableListener: EditorUnavailableListener? = null
+    private var editorDidFailToLoadListener: EditorLoadFailureListener? = null
     private var logJsExceptionListener: LogJsExceptionListener? = null
     private var autocompleterTriggeredListener: AutocompleterTriggeredListener? = null
     private var modalDialogStateListener: ModalDialogStateListener? = null
@@ -417,6 +418,10 @@ class GutenbergView : FrameLayout {
 
     fun setEditorDidBecomeUnavailable(listener: EditorUnavailableListener?) {
         editorDidBecomeUnavailableListener = listener
+    }
+
+    fun setEditorDidFailToLoad(listener: EditorLoadFailureListener?) {
+        editorDidFailToLoadListener = listener
     }
 
     constructor(context: Context) : this(
@@ -541,6 +546,8 @@ class GutenbergView : FrameLayout {
      */
     private fun showErrorPhase(error: Throwable) {
         showErrorView { setError(error) }
+        // Posted, so a failure during construction still reaches a listener set right after it.
+        handler.post { editorDidFailToLoadListener?.onEditorFailedToLoad(this, error) }
     }
 
     /**
@@ -1338,6 +1345,19 @@ class GutenbergView : FrameLayout {
         fun onEditorUnavailable(view: GutenbergView?)
     }
 
+    /**
+     * Notified after the editor fails to load and shows its error view in its place.
+     *
+     * [error] is an [EditorHTTPClientError] when a request for the editor's dependencies
+     * failed, whose `url` names the request, or an `IOException` when the network did.
+     * The error view shows only its message, so hosts can log or report the rest.
+     *
+     * A crash after the editor loads is reported to [EditorUnavailableListener] instead.
+     */
+    fun interface EditorLoadFailureListener {
+        fun onEditorFailedToLoad(view: GutenbergView, error: Throwable)
+    }
+
     interface LogJsExceptionListener {
         fun onLogJsException(exception: GutenbergJsException)
     }
@@ -1897,6 +1917,7 @@ class GutenbergView : FrameLayout {
         logJsExceptionListener = null
         editorDidBecomeAvailableListener = null
         editorDidBecomeUnavailableListener = null
+        editorDidFailToLoadListener = null
         filePathCallback = null
         onFileChooserRequested = null
         autocompleterTriggeredListener = null

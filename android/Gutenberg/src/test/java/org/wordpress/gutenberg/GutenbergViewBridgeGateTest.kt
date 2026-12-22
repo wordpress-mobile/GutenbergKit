@@ -182,6 +182,25 @@ class GutenbergViewBridgeGateTest {
         assertNull("the editor never loads", view.editorWebView.url)
     }
 
+    @Test
+    fun `reports a WebView that can't restrict the bridge to a listener set after construction`() {
+        GutenbergView.bridgeRegistrar = FakeEditorBridgeRegistrar(isSupported = false)
+        // Not `siteView()`, which runs the main looper before the listener is set.
+        val view = GutenbergView(
+            EditorConfiguration.builder("https://example.com", "https://example.com/wp-json/").build(),
+            EditorDependencies.empty,
+            TestScope(),
+            RuntimeEnvironment.getApplication()
+        )
+        var failure: Throwable? = null
+        view.setEditorDidFailToLoad { _, error -> failure = error }
+
+        idle()
+
+        val message = RuntimeEnvironment.getApplication().getString(R.string.gbk_editor_webview_unsupported)
+        assertEquals(message, failure?.message)
+    }
+
     /** Holds parsing work until [runAll], as a busy parsing thread would. */
     private class QueuedExecutor : Executor {
         private val queue = ArrayDeque<Runnable>()

@@ -77,13 +77,28 @@ class GutenbergViewLoadErrorTest {
     }
 
     @Test
+    fun `a failed editor document load is reported to the host`() {
+        val view = siteView()
+        shadowOf(Looper.getMainLooper()).idle()
+        var failedView: GutenbergView? = null
+        view.setEditorDidFailToLoad { failed, _ -> failedView = failed }
+
+        failMainFrameLoad(view, editorUrl)
+
+        assertEquals(view, failedView)
+    }
+
+    @Test
     fun `a failed load of another page leaves the editor as it is`() {
         val view = siteView()
         shadowOf(Looper.getMainLooper()).idle()
+        var failure: Throwable? = null
+        view.setEditorDidFailToLoad { _, error -> failure = error }
 
         failMainFrameLoad(view, "https://example.com/wp-json/wp/v2/posts")
 
         assertEquals(View.VISIBLE, view.editorWebView.visibility)
+        assertNull("nothing failed to load", failure)
     }
 
     @Test
