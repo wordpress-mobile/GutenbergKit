@@ -6,6 +6,7 @@ import com.google.gson.JsonSyntaxException
 import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -126,6 +127,7 @@ sealed class EditorHTTPClientError : Exception() {
  * out without it.
  *
  * @param authorizationScope The requests that carry [authHeader].
+ * @param okHttpClient A client to build on, e.g. for its interceptors. Its cookie jar is not used.
  */
 class EditorHTTPClient(
     private val authHeader: String,
@@ -137,6 +139,9 @@ class EditorHTTPClient(
 
     private val client: OkHttpClient = okHttpClient?.newBuilder()
         ?.callTimeout(requestTimeoutSeconds, TimeUnit.SECONDS)
+        // Cookies can override the token in the Authorization header, so the editor never sends
+        // or stores them, matching iOS. The default client below already uses no cookie jar.
+        ?.cookieJar(CookieJar.NO_COOKIES)
         ?.build()
         ?: OkHttpClient.Builder()
             .callTimeout(requestTimeoutSeconds, TimeUnit.SECONDS)
