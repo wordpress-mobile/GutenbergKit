@@ -28,12 +28,15 @@ import java.util.concurrent.Executor
 @RunWith(RobolectricTestRunner::class)
 class GutenbergViewBridgeGateTest {
 
-    private fun siteView(siteUrl: String = "https://example.com") = GutenbergView(
+    private fun siteView(siteUrl: String = "https://example.com") = newSiteView(siteUrl).also { idle() }
+
+    /** A view whose work posted during construction hasn't run yet. */
+    private fun newSiteView(siteUrl: String = "https://example.com") = GutenbergView(
         EditorConfiguration.builder(siteUrl, "$siteUrl/wp-json/").build(),
         EditorDependencies.empty,
         TestScope(),
         RuntimeEnvironment.getApplication()
-    ).also { idle() }
+    )
 
     /** The editor document for [siteUrl], mirroring the fallback in `loadEditor`. */
     private fun editorUrl(siteUrl: String = "https://example.com") = BuildConfig.GUTENBERG_EDITOR_URL
@@ -185,13 +188,7 @@ class GutenbergViewBridgeGateTest {
     @Test
     fun `reports a WebView that can't restrict the bridge to a listener set after construction`() {
         GutenbergView.bridgeRegistrar = FakeEditorBridgeRegistrar(isSupported = false)
-        // Not `siteView()`, which runs the main looper before the listener is set.
-        val view = GutenbergView(
-            EditorConfiguration.builder("https://example.com", "https://example.com/wp-json/").build(),
-            EditorDependencies.empty,
-            TestScope(),
-            RuntimeEnvironment.getApplication()
-        )
+        val view = newSiteView()
         var failure: Throwable? = null
         view.setEditorDidFailToLoad { _, error -> failure = error }
 

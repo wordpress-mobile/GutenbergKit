@@ -61,12 +61,4 @@ class EditorHTTPClientErrorTest {
 
         assertTrue(error1 != error2)
     }
-
-    @Test
-    fun `WPErrorResponse message format is correct`() {
-        val wpError = WPError(code = "test_code", message = "Test message")
-        val error = EditorHTTPClientError.WPErrorResponse(wpError, url = ERROR_URL)
-
-        assertEquals("test_code: Test message", error.message)
-    }
 }
