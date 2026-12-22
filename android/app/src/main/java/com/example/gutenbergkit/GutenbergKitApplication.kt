@@ -149,7 +149,10 @@ class GutenbergKitApplication : Application() {
      * Suspends because the request executor builds an OkHttp client, whose SSL
      * setup is slow work that StrictMode forbids on the main thread.
      */
-    suspend fun createApiClient(account: Account): WpApiClient {
+    suspend fun createApiClient(
+        account: Account,
+        apiUrlResolver: ApiUrlResolver = createApiUrlResolver(account)
+    ): WpApiClient {
         val auth = when (account) {
             is Account.SelfHostedSite -> wpAuthenticationFromUsernameAndPassword(
                 account.username,
@@ -166,7 +169,7 @@ class GutenbergKitApplication : Application() {
         }
 
         return WpApiClient(
-            apiUrlResolver = createApiUrlResolver(account),
+            apiUrlResolver = apiUrlResolver,
             authProvider = authProvider,
             requestExecutor = requestExecutor
         )

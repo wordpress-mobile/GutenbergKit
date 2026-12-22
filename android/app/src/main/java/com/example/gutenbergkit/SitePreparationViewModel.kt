@@ -17,7 +17,9 @@ import org.wordpress.gutenberg.model.EditorConfiguration
 import org.wordpress.gutenberg.model.EditorDependencies
 import org.wordpress.gutenberg.model.PostTypeDetails
 import org.wordpress.gutenberg.services.EditorService
+import rs.wordpress.api.kotlin.WpApiClient
 import rs.wordpress.api.kotlin.WpRequestResult
+import uniffi.wp_api.ApiUrlResolver
 import uniffi.wp_api.PostType as WpPostType
 
 data class SitePreparationUiState(
@@ -260,7 +262,10 @@ class SitePreparationViewModel(
     }
 
     private suspend fun loadConfiguration(config: ConfigurationItem.ConfiguredEditor): EditorConfiguration {
-        val capabilities = discoverCapabilities(config)
+        val siteApi = createSiteApi(config)
+        val capabilities = siteApi?.let {
+            siteCapabilitiesDiscovery.discoverCapabilities(it.client, it.apiUrlResolver)
+        } ?: SiteCapabilities()
 
         // For WP.com sites, the stored siteApiRoot is namespace-specific
         // (e.g. https://public-api.wordpress.com/wp/v2/sites/1562023).
@@ -290,7 +295,7 @@ class SitePreparationViewModel(
         // available (the typical case); otherwise pick the first type in the
         // list. Falls back to `PostTypeDetails.post` if the call fails so the
         // editor can still launch with a sensible default.
-        val postTypes = loadPostTypes(config) ?: listOf(PostTypeOption.from(PostTypeDetails.post))
+        val postTypes = siteApi?.let { loadPostTypes(it.client) } ?: listOf(PostTypeOption.from(PostTypeDetails.post))
         val defaultPostType = postTypes.firstOrNull { it.details.postType == "post" } ?: postTypes.first()
         _uiState.update {
             it.copy(
@@ -326,18 +331,17 @@ class SitePreparationViewModel(
     }
 
     /**
-     * Checks the site's routes through the client the editor's requests use. Reports no
-     * capabilities when the account can't be found.
+     * Builds the API client for the site's account, along with its resolver, which route checks
+     * need too. Returns `null` if the account can't be found.
      */
-    private suspend fun discoverCapabilities(config: ConfigurationItem.ConfiguredEditor): SiteCapabilities {
+    private suspend fun createSiteApi(config: ConfigurationItem.ConfiguredEditor): SiteApi? {
         val app = getApplication<GutenbergKitApplication>()
-        val account = app.findAccount(config.accountId)
-            ?: return siteCapabilitiesDiscovery.getDefaultCapabilities()
-        return siteCapabilitiesDiscovery.discoverCapabilities(
-            client = app.createApiClient(account),
-            apiUrlResolver = app.createApiUrlResolver(account)
-        )
+        val account = app.findAccount(config.accountId) ?: return null
+        val apiUrlResolver = app.createApiUrlResolver(account)
+        return SiteApi(app.createApiClient(account, apiUrlResolver), apiUrlResolver)
     }
+
+    private class SiteApi(val client: WpApiClient, val apiUrlResolver: ApiUrlResolver)
 
     /**
      * Fetches the site's post types from the WordPress REST API and returns the
@@ -348,16 +352,10 @@ class SitePreparationViewModel(
      * - include custom types only when they are `viewable` and have UI visibility
      * - exclude all internal types (`Attachment`, `WpBlock`, etc.)
      *
-     * Returns `null` if the post types could not be fetched (e.g. account not
-     * found, network error). Callers fall back to a sensible default.
+     * Returns `null` if the post types could not be fetched (e.g. a network
+     * error). Callers fall back to a sensible default.
      */
-    private suspend fun loadPostTypes(
-        config: ConfigurationItem.ConfiguredEditor
-    ): List<PostTypeOption>? {
-        val app = getApplication<GutenbergKitApplication>()
-        val account = app.findAccount(config.accountId) ?: return null
-        val client = app.createApiClient(account)
-
+    private suspend fun loadPostTypes(client: WpApiClient): List<PostTypeOption>? {
         val result = client.request { builder ->
             builder.postTypes().listWithEditContext()
         }
