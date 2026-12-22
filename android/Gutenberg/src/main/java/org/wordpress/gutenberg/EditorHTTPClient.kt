@@ -81,6 +81,7 @@ data class WPError(
  *
  * Each carries the URL of the failed request for hosts to log or report. The URL is left out of
  * [message], which the editor shows the user: asset URLs come from the site and can carry tokens.
+ * [toString] includes it, so a logged stack trace names the request; show users only [message].
  */
 sealed class EditorHTTPClientError : Exception() {
     /** The URL of the request that failed. */
