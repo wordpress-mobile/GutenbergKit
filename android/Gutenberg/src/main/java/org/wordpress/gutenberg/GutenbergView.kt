@@ -1359,7 +1359,8 @@ class GutenbergView : FrameLayout {
      * It is an [EditorDocumentLoadException] when the editor document itself failed to
      * load. The error view shows only its message, so hosts can log or report the rest.
      *
-     * A crash after the editor loads is reported to [EditorUnavailableListener] instead.
+     * A crash or a replaced editor document is reported to [EditorUnavailableListener]
+     * instead, even before the editor loads.
      */
     fun interface EditorLoadFailureListener {
         fun onEditorFailedToLoad(view: GutenbergView, error: Throwable)
