@@ -139,8 +139,9 @@ class EditorHTTPClient(
 
     private val client: OkHttpClient = okHttpClient?.newBuilder()
         ?.callTimeout(requestTimeoutSeconds, TimeUnit.SECONDS)
-        // Cookies can override the token in the Authorization header, so the editor never sends
-        // or stores them, matching iOS. The default client below already uses no cookie jar.
+        // Cookies can override the token in the Authorization header, so the editor neither sends
+        // cookies from a cookie jar nor saves response cookies to one, matching iOS. The default
+        // client below already uses no cookie jar.
         ?.cookieJar(CookieJar.NO_COOKIES)
         ?.build()
         ?: OkHttpClient.Builder()
