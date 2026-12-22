@@ -47,6 +47,13 @@ class EditorHTTPClientErrorTest {
     }
 
     @Test
+    fun `Unknown error string gives the body's size rather than its bytes`() {
+        val error = EditorHTTPClientError.Unknown("error".toByteArray(), 500, ERROR_URL)
+
+        assertEquals("Unknown(statusCode=500, url=$ERROR_URL, responseData=5 bytes)", error.toString())
+    }
+
+    @Test
     fun `Unknown error equals compares URL`() {
         val data = "error data".toByteArray()
         val error1 = EditorHTTPClientError.Unknown(data.copyOf(), 500, ERROR_URL)

@@ -130,6 +130,10 @@ sealed class EditorHTTPClientError : Exception() {
             result = 31 * result + url.hashCode()
             return result
         }
+
+        // The generated form prints every byte of the body, which buries a logged stack trace.
+        override fun toString(): String =
+            "Unknown(statusCode=$statusCode, url=$url, responseData=${responseData.size} bytes)"
     }
 }
 
