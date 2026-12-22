@@ -313,13 +313,14 @@ class EditorServiceTest {
     }
 
     @Test
-    fun `prepare uses the bundle on disk when an asset path is too long to store`() = runBlocking {
-        // A directory name over the file system's 255-byte limit
-        val longPathUrl = "https://example.com/wp-content/plugins/${"a".repeat(300)}/block.js"
+    fun `prepare reuses the bundle on disk when an asset path is too long to store`() = runBlocking {
+        // A directory name and a file name over the file system's 255-byte limit
+        val longDirectoryUrl = "https://example.com/wp-content/plugins/${"a".repeat(300)}/block.js"
+        val longFileUrl = "https://example.com/wp-content/plugins/other/${"b".repeat(300)}.js"
         val mockClient = EditorServiceMockHTTPClient()
         mockClient.manifestJson = """
             {
-                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"$longPathUrl\"></script>",
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"$longDirectoryUrl\"></script><script src=\"$longFileUrl\"></script>",
                 "styles": "",
                 "allowed_block_types": []
             }
@@ -327,9 +328,36 @@ class EditorServiceTest {
         val service = makeService(httpClient = mockClient)
 
         service.prepare()
+        val manifestFetches = mockClient.requestedURLs.count { it.contains("editor-assets") }
         val second = service.prepare()
 
         assertTrue(second.assetBundle.hasAssetData("https://example.com/plugin.js"))
+        // Neither asset reads as missing, so the bundle isn't retried
+        assertEquals(manifestFetches, mockClient.requestedURLs.count { it.contains("editor-assets") })
+        assertEquals(listOf("https://example.com/plugin.js"), mockClient.downloadedURLs.toList())
+    }
+
+    @Test
+    fun `prepare uses the bundle on disk when a new manifest's bundle would be missing more assets`() = runBlocking {
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = pluginManifestJson
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
+        val service = makeService(httpClient = mockClient)
+
+        val first = service.prepare()
+
+        // A plugin update changes the manifest, and the connection drops after one download
+        mockClient.manifestJson = pluginManifestJson
+            .replace("plugin.js", "plugin.js?ver=2")
+            .replace("plugin.css", "plugin.css?ver=2")
+        mockClient.failingDownloadURLs = setOf(
+            "https://stats.example.com/w.js",
+            "https://example.com/plugin.css?ver=2"
+        )
+        val second = service.prepare()
+
+        assertEquals(first.assetBundle.id, second.assetBundle.id)
+        assertEquals(1, service.fetchAssetBundleCount())
     }
 
     @Test

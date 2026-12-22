@@ -589,6 +589,53 @@ class EditorAssetsLibraryTest {
         assertTrue(library.readAssetBundles().first().hasAssetData("https://example.com/plugin.css"))
     }
 
+    @Test
+    fun `downloadAssetBundle keeps the bundle on disk when a new manifest's bundle would be missing more assets`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        val first = library.downloadAssetBundle()
+
+        // The site's manifest changes, and two of its three assets fail to download
+        mockClient.getResponse = """
+            {
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"https://example.com/extra.js?ver=2\"></script>",
+                "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css?ver=2\">",
+                "allowed_block_types": []
+            }
+        """.trimIndent().toByteArray()
+        mockClient.failingDownloadURLs = setOf(
+            "https://example.com/plugin.js",
+            "https://example.com/plugin.css?ver=2"
+        )
+
+        assertThrows(IOException::class.java) {
+            runBlocking { library.downloadAssetBundle() }
+        }
+
+        assertEquals(listOf(first.id), library.readAssetBundles().map { it.id })
+    }
+
+    @Test
+    fun `downloadAssetBundle saves a new manifest's bundle missing no more assets than the bundle on disk`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        library.downloadAssetBundle()
+
+        // The site's manifest changes, and the same blocked asset fails again
+        mockClient.getResponse = assetManifestJSON.replace("plugin.css", "plugin.css?ver=2").toByteArray()
+
+        val second = library.downloadAssetBundle()
+
+        assertEquals(second.id, library.readAssetBundles().first().id)
+        assertTrue(second.hasAssetData("https://example.com/plugin.css?ver=2"))
+    }
+
     // MARK: - downloadAssetBundle Tests
 
     @Test

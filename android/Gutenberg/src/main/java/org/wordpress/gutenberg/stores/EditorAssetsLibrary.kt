@@ -43,6 +43,9 @@ class EditorAssetsLibrary(
         private const val TAG = "EditorAssetsLibrary"
         private const val MANIFEST_FILENAME = "manifest.json"
         private val SUPPORTED_EXTENSIONS = listOf(".js", ".css", ".js.map")
+
+        // The longest file or directory name ext4 and f2fs allow
+        private const val MAX_NAME_BYTES = 255
     }
 
     init {
@@ -172,8 +175,8 @@ class EditorAssetsLibrary(
      * downloaded, except under [EditorCachePolicy.Ignore], which downloads every asset. Each
      * downloaded asset is then moved into that bundle, which is returned.
      *
-     * @throws IOException if no asset downloaded and another manifest's bundle is on disk, which
-     *         serves the editor better than a bundle with no assets.
+     * @throws IOException if more of the manifest's assets failed to download than the latest bundle
+     *         on disk is missing. That bundle serves the editor better, so it stays the latest.
      */
     suspend fun buildBundle(
         manifest: LocalEditorAssetManifest,
@@ -217,9 +220,14 @@ class EditorAssetsLibrary(
         }
 
         // Saving it would make it the latest bundle, and `cleanup()` would remove the others
-        if (pending.isNotEmpty() && downloaded.isEmpty() && readAssetBundles().isNotEmpty()) {
+        val failedCount = pending.size - downloaded.size
+        val latestBundle = readAssetBundles().firstOrNull()
+        if (latestBundle != null && failedCount > missingAssets(latestBundle).size) {
             bundle.bundleRoot.deleteRecursively()
-            throw IOException("None of the asset bundle's ${pending.size} assets downloaded")
+            throw IOException(
+                "$failedCount of the asset bundle's ${pending.size} assets failed to download, " +
+                    "more than the latest bundle on disk is missing"
+            )
         }
 
         // Write the manifest
@@ -356,7 +364,8 @@ class EditorAssetsLibrary(
     /**
      * Checks if the given URL is eligible to be downloaded into the local bundle.
      *
-     * Only HTTP/HTTPS URLs with `.js`, `.css`, or `.js.map` extensions are supported.
+     * Only HTTP/HTTPS URLs with `.js`, `.css`, or `.js.map` extensions, and with no path segment
+     * longer than the file system allows, are supported.
      */
     private fun isSupportedAsset(url: String): Boolean {
         val parsedUrl = try {
@@ -375,6 +384,13 @@ class EditorAssetsLibrary(
         val filename = parsedUrl.path.substringAfterLast('/')
         if (!SUPPORTED_EXTENSIONS.any { filename.endsWith(it) }) {
             Log.w(TAG, "Unsupported asset URL: $url")
+            return false
+        }
+
+        // The file system can't store such a name, so the asset could never be cached and would
+        // read as missing forever. The WebView loads it from the network instead.
+        if (parsedUrl.path.split('/').any { it.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES }) {
+            Log.w(TAG, "Asset path too long to cache: $url")
             return false
         }
 
