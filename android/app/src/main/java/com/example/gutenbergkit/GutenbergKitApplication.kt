@@ -18,6 +18,7 @@ import rs.wordpress.api.android.KeystorePasswordTransformer
 import rs.wordpress.api.kotlin.NetworkAvailabilityProvider
 import rs.wordpress.api.kotlin.WpApiClient
 import rs.wordpress.api.kotlin.WpRequestExecutor
+import uniffi.wp_api.ApiUrlResolver
 import uniffi.wp_api.ParsedUrl
 import uniffi.wp_api.WpAuthentication
 import uniffi.wp_api.WpAuthenticationProvider
@@ -164,21 +165,25 @@ class GutenbergKitApplication : Application() {
             )
         }
 
-        val apiUrlResolver = when (account) {
-            is Account.WpCom -> {
-                val siteId = extractWpComSiteId(account.siteApiRoot)
-                    ?: error("Could not extract WP.com site id from ${account.siteApiRoot}")
-                WpComDotOrgApiUrlResolver(siteId = siteId, baseUrl = WpComBaseUrl.Production)
-            }
-            is Account.SelfHostedSite -> WpOrgSiteApiUrlResolver(
-                apiRootUrl = ParsedUrl.parse(account.siteApiRoot)
-            )
-        }
-
         return WpApiClient(
-            apiUrlResolver = apiUrlResolver,
+            apiUrlResolver = createApiUrlResolver(account),
             authProvider = authProvider,
             requestExecutor = requestExecutor
+        )
+    }
+
+    /**
+     * Returns the resolver [createApiClient] uses for the given [account]. Route checks need it
+     * too, because a namespaced site's route index names the site the same way the request did.
+     */
+    fun createApiUrlResolver(account: Account): ApiUrlResolver = when (account) {
+        is Account.WpCom -> {
+            val siteId = extractWpComSiteId(account.siteApiRoot)
+                ?: error("Could not extract WP.com site id from ${account.siteApiRoot}")
+            WpComDotOrgApiUrlResolver(siteId = siteId, baseUrl = WpComBaseUrl.Production)
+        }
+        is Account.SelfHostedSite -> WpOrgSiteApiUrlResolver(
+            apiRootUrl = ParsedUrl.parse(account.siteApiRoot)
         )
     }
 

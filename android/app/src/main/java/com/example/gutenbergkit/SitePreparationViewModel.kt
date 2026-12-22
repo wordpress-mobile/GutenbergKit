@@ -62,8 +62,6 @@ class SitePreparationViewModel(
     val uiState: StateFlow<SitePreparationUiState> = _uiState.asStateFlow()
 
     private val siteCapabilitiesDiscovery = SiteCapabilitiesDiscovery()
-    private val networkAvailabilityProvider =
-        (application as GutenbergKitApplication).networkAvailabilityProvider
 
     fun startLoading() {
         viewModelScope.launch {
@@ -262,10 +260,7 @@ class SitePreparationViewModel(
     }
 
     private suspend fun loadConfiguration(config: ConfigurationItem.ConfiguredEditor): EditorConfiguration {
-        val capabilities = siteCapabilitiesDiscovery.discoverCapabilities(
-            siteUrl = config.siteUrl,
-            networkAvailabilityProvider = networkAvailabilityProvider
-        )
+        val capabilities = discoverCapabilities(config)
 
         // For WP.com sites, the stored siteApiRoot is namespace-specific
         // (e.g. https://public-api.wordpress.com/wp/v2/sites/1562023).
@@ -328,6 +323,20 @@ class SitePreparationViewModel(
             .setEnableAssetCaching(capabilities.supportsPlugins)
             .setLocale(DemoAppLocale.current(getApplication()))
             .build()
+    }
+
+    /**
+     * Checks the site's routes through the client the editor's requests use. Reports no
+     * capabilities when the account can't be found.
+     */
+    private suspend fun discoverCapabilities(config: ConfigurationItem.ConfiguredEditor): SiteCapabilities {
+        val app = getApplication<GutenbergKitApplication>()
+        val account = app.findAccount(config.accountId)
+            ?: return siteCapabilitiesDiscovery.getDefaultCapabilities()
+        return siteCapabilitiesDiscovery.discoverCapabilities(
+            client = app.createApiClient(account),
+            apiUrlResolver = app.createApiUrlResolver(account)
+        )
     }
 
     /**
