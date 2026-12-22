@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.wordpress.gutenberg.model.EditorConfiguration
+import org.wordpress.gutenberg.EditorDocumentLoadException
 import org.wordpress.gutenberg.EditorHTTPClientError
 import org.wordpress.gutenberg.GutenbergView
 import org.wordpress.gutenberg.RecordedNetworkRequest
@@ -579,6 +580,10 @@ private suspend fun persistPost(
 
 /** Logs why the editor failed to load, including the failed request's URL, which the error view leaves out. */
 private fun logEditorLoadFailure(error: Throwable) {
-    val url = (error as? EditorHTTPClientError)?.url
+    val url = when (error) {
+        is EditorHTTPClientError -> error.url
+        is EditorDocumentLoadException -> error.url
+        else -> null
+    }
     Log.e("EditorActivity", "Editor failed to load${url?.let { " requesting $it" }.orEmpty()}", error)
 }
