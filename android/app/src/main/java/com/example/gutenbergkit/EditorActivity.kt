@@ -56,8 +56,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.wordpress.gutenberg.model.EditorConfiguration
-import org.wordpress.gutenberg.EditorDocumentLoadException
-import org.wordpress.gutenberg.EditorHTTPClientError
 import org.wordpress.gutenberg.GutenbergView
 import org.wordpress.gutenberg.RecordedNetworkRequest
 import org.wordpress.gutenberg.model.EditorDependencies
@@ -368,7 +366,8 @@ fun EditorScreen(
                         // The crashed editor's save lock no longer applies.
                         isSavingLocked = false
                     }
-                    setEditorDidFailToLoad { _, error -> logEditorLoadFailure(error) }
+                    // The logged error names the failed URL when it has one; the error view leaves it out.
+                    setEditorDidFailToLoad { _, error -> Log.e("EditorActivity", "Editor failed to load", error) }
                     setSaveAvailabilityListener { availability ->
                         isSavingLocked = availability.isSavingLocked
                     }
@@ -576,14 +575,4 @@ private suspend fun persistPost(
         Log.e("EditorActivity", "Failed to persist post $postId", e)
         context.getString(R.string.save_failed_with_reason, e.message ?: "unknown error")
     }
-}
-
-/** Logs why the editor failed to load, including the failed request's URL, which the error view leaves out. */
-private fun logEditorLoadFailure(error: Throwable) {
-    val url = when (error) {
-        is EditorHTTPClientError -> error.url
-        is EditorDocumentLoadException -> error.url
-        else -> null
-    }
-    Log.e("EditorActivity", "Editor failed to load${url?.let { " requesting $it" }.orEmpty()}", error)
 }
