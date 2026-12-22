@@ -321,6 +321,40 @@ val configuration = EditorConfiguration.builder()
     .build()
 ```
 
+### Network Logging
+
+The editor reports its network requests in two places:
+
+-   **Requests the editor's page sends with `fetch`**: call `setEnableNetworkLogging(true)` on the configuration builder and register a listener with `setNetworkRequestListener`.
+-   **Requests native code sends to load the editor**: editor settings, the editor assets manifest and its assets, post types, the active theme and site settings. Build an `EditorHTTPClient` on your own `OkHttpClient`, so its interceptors see these requests, and pass it wherever the editor's dependencies are prepared.
+
+```kotlin
+val httpClient = EditorHTTPClient(
+    authHeader = configuration.authHeader,
+    authorizationScope = EditorAuthorizationScope(configuration),
+    okHttpClient = appOkHttpClient
+)
+
+// When you prepare dependencies ahead of time
+val dependencies = EditorService.create(
+    context = context,
+    configuration = configuration,
+    httpClient = httpClient,
+    coroutineScope = lifecycleScope
+).prepare()
+
+// When the view prepares them, with `dependencies = null`
+val gutenbergView = GutenbergView(
+    configuration = configuration,
+    dependencies = null,
+    coroutineScope = lifecycleScope,
+    context = context,
+    httpClient = httpClient
+)
+```
+
+Build the client with `EditorAuthorizationScope(configuration)` rather than writing your own `EditorHTTPClientProtocol`, so the site's credentials only go to the hosts they're meant for. Pass it an `OkHttpClient` you've already built, or create it off the main thread: without one, it builds its own, which sets up an SSL context. Media uploads don't use this client.
+
 ## Media Handling
 
 The host can transform media before upload by supplying a `MediaProcessor` at init.
