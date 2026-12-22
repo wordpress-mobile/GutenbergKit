@@ -112,7 +112,8 @@ const val ASSET_PATH_INDEX = "/assets/index.html"
  * ## Loading Behavior
  *
  * - If `dependencies` is provided, the editor loads immediately (fast path)
- * - If `dependencies` is null, dependencies are fetched asynchronously before loading
+ * - If `dependencies` is null, dependencies are fetched asynchronously before loading,
+ *   with the `httpClient` given, if any
  *
  * ## Renderer Crashes
  *
@@ -187,6 +188,9 @@ class GutenbergView : FrameLayout {
 
     private val configuration: EditorConfiguration
     private lateinit var dependencies: EditorDependencies
+
+    /** The host's client for fetching dependencies, or null for the default one. */
+    private val httpClient: EditorHTTPClientProtocol?
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -438,10 +442,21 @@ class GutenbergView : FrameLayout {
      *                       use a lifecycle-aware scope like `lifecycleScope` to ensure
      *                       operations are cancelled when the Activity/Fragment is destroyed.
      * @param context The Android context.
+     * @param httpClient The client for fetching dependencies when [dependencies] is null,
+     *                   so the host's own network tooling can observe those requests.
+     *                   If null, a default client is created from the configuration.
      */
-    constructor(configuration: EditorConfiguration, dependencies: EditorDependencies?, coroutineScope: CoroutineScope, context: Context) : super(context) {
+    @JvmOverloads
+    constructor(
+        configuration: EditorConfiguration,
+        dependencies: EditorDependencies?,
+        coroutineScope: CoroutineScope,
+        context: Context,
+        httpClient: EditorHTTPClientProtocol? = null
+    ) : super(context) {
         this.configuration = configuration
         this.coroutineScope = coroutineScope
+        this.httpClient = httpClient
 
         // Initialize the asset loader now that context is available
         assetLoader = WebViewAssetLoader.Builder()
@@ -885,6 +900,7 @@ class GutenbergView : FrameLayout {
                     val editorService = EditorService.create(
                         context = context,
                         configuration = configuration,
+                        httpClient = httpClient,
                         coroutineScope = coroutineScope
                     )
                     Log.i("GutenbergView", "Created editor service")
