@@ -3,7 +3,9 @@ package org.wordpress.gutenberg.services
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -199,6 +201,108 @@ class EditorServiceTest {
         val postRequests = mockClient.requestedURLs.filter { it.contains("/posts/123") }
         assert(postRequests.isNotEmpty()) { "Should request /posts/123 for positive post IDs" }
     }
+
+    // MARK: - Asset Bundle Retry Tests
+
+    private val pluginManifestJson = """
+        {
+            "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"https://stats.example.com/w.js\"></script>",
+            "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
+            "allowed_block_types": []
+        }
+    """.trimIndent()
+
+    @Test
+    fun `prepare retries assets that failed to download on an earlier prepare`() = runBlocking {
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = pluginManifestJson
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+        val service = makeService(httpClient = mockClient)
+
+        val first = service.prepare()
+        assertFalse(first.assetBundle.hasAssetData("https://example.com/plugin.js"))
+
+        // The connection recovers
+        mockClient.failingDownloadURLs = emptySet()
+        val downloadsBefore = mockClient.downloadedURLs.size
+
+        val second = service.prepare()
+
+        assertTrue(second.assetBundle.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(second.assetBundle.hasAssetData("https://example.com/plugin.css"))
+        // Assets already in the bundle aren't downloaded again
+        assertEquals(
+            listOf("https://example.com/plugin.js"),
+            mockClient.downloadedURLs.drop(downloadsBefore)
+        )
+    }
+
+    @Test
+    fun `prepare retries assets that every download failed for`() = runBlocking {
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = pluginManifestJson
+        mockClient.failingDownloadURLs = setOf(
+            "https://example.com/plugin.js",
+            "https://stats.example.com/w.js",
+            "https://example.com/plugin.css"
+        )
+        val service = makeService(httpClient = mockClient)
+
+        service.prepare()
+
+        mockClient.failingDownloadURLs = emptySet()
+        val second = service.prepare()
+
+        assertTrue(second.assetBundle.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(second.assetBundle.hasAssetData("https://stats.example.com/w.js"))
+        assertTrue(second.assetBundle.hasAssetData("https://example.com/plugin.css"))
+    }
+
+    @Test
+    fun `prepare keeps the bundle on disk when retrying a blocked asset fails again`() = runBlocking {
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = pluginManifestJson
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
+        val service = makeService(httpClient = mockClient)
+
+        val first = service.prepare()
+        val second = service.prepare()
+
+        assertEquals(first.assetBundle.id, second.assetBundle.id)
+        assertEquals(first.assetBundle.downloadDate, second.assetBundle.downloadDate)
+        assertTrue(second.assetBundle.hasAssetData("https://example.com/plugin.js"))
+        assertFalse(second.assetBundle.hasAssetData("https://stats.example.com/w.js"))
+    }
+
+    @Test
+    fun `prepare uses the bundle on disk when the site can't be reached to retry missing assets`() = runBlocking {
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = pluginManifestJson
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
+        val service = makeService(httpClient = mockClient)
+
+        val first = service.prepare()
+
+        mockClient.failsManifestFetch = true
+        val second = service.prepare()
+
+        assertEquals(first.assetBundle.id, second.assetBundle.id)
+        assertTrue(second.assetBundle.hasAssetData("https://example.com/plugin.js"))
+    }
+
+    @Test
+    fun `prepare reuses a complete bundle without fetching the manifest`() = runBlocking {
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = pluginManifestJson
+        val service = makeService(httpClient = mockClient)
+
+        service.prepare()
+        val manifestFetches = mockClient.requestedURLs.count { it.contains("editor-assets") }
+
+        service.prepare()
+
+        assertEquals(manifestFetches, mockClient.requestedURLs.count { it.contains("editor-assets") })
+    }
 }
 
 /**
@@ -218,6 +322,15 @@ class EditorServiceMockHTTPClient : EditorHTTPClientProtocol {
     val requestedURLs: List<String> get() = _requestedURLs.toList()
 
     private val lock = Any()
+
+    /** The editor-assets manifest to return, or `null` for one with no assets. */
+    var manifestJson: String? = null
+
+    /** URLs whose downloads fail, like a blocked or dropped connection. */
+    var failingDownloadURLs: Set<String> = emptySet()
+
+    /** Whether fetching the editor-assets manifest fails, like an unreachable site. */
+    var failsManifestFetch = false
 
     // Default responses
     private val emptyManifestJson = """
@@ -263,6 +376,10 @@ class EditorServiceMockHTTPClient : EditorHTTPClientProtocol {
             _requestedURLs.add(url)
         }
 
+        if (url in failingDownloadURLs) {
+            throw java.net.ConnectException("Failed to connect to $url")
+        }
+
         destination.parentFile?.mkdirs()
         destination.writeText("mock content")
 
@@ -281,8 +398,12 @@ class EditorServiceMockHTTPClient : EditorHTTPClientProtocol {
             _requestedURLs.add(url)
         }
 
+        if (failsManifestFetch && url.contains("editor-assets")) {
+            throw java.net.UnknownHostException("Unable to resolve $url")
+        }
+
         val responseData = when {
-            url.contains("editor-assets") -> emptyManifestJson
+            url.contains("editor-assets") -> manifestJson ?: emptyManifestJson
             url.contains("wp-block-editor/v1/settings") -> emptyEditorSettingsJson
             url.contains("/wp/v2/types/") && url.contains("context=edit") -> emptyPostTypeJson
             url.contains("/wp/v2/types?context=view") -> emptyPostTypesJson

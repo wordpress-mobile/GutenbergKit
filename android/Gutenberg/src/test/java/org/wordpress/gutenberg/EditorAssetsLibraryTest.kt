@@ -73,6 +73,15 @@ class EditorAssetsLibraryTest {
         )
     }
 
+    /** A manifest with one script and one stylesheet */
+    private val assetManifestJSON = """
+        {
+            "scripts": "<script src=\"https://example.com/plugin.js\"></script>",
+            "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
+            "allowed_block_types": []
+        }
+    """.trimIndent()
+
     /** Helper to create a unique manifest JSON for each test */
     private fun uniqueManifestJSON(identifier: String): String {
         return """
@@ -477,6 +486,78 @@ class EditorAssetsLibraryTest {
         assertFalse(bundle.hasAssetData("https://example.com/plugin.js"))
         assertFalse(bundle.hasAssetData("https://example.com/plugin.css"))
         assertEquals(1, library.readAssetBundles().size)
+        // The bundle reads as incomplete, so the next prepare retries its assets
+        assertEquals(
+            setOf("https://example.com/plugin.js", "https://example.com/plugin.css"),
+            library.missingAssets(bundle).toSet()
+        )
+    }
+
+    @Test
+    fun `missingAssets is empty for a complete bundle`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+
+        val bundle = library.buildBundle(library.fetchManifest())
+
+        assertTrue(library.missingAssets(bundle).isEmpty())
+    }
+
+    @Test
+    fun `buildBundle downloads only the assets the bundle on disk lacks`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        val manifest = library.fetchManifest()
+        library.buildBundle(manifest)
+
+        mockClient.failingDownloadURLs = emptySet()
+        val downloadsBefore = mockClient.downloadedURLs.size
+        val bundle = library.buildBundle(manifest)
+
+        assertEquals(listOf("https://example.com/plugin.js"), mockClient.downloadedURLs.drop(downloadsBefore))
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.css"))
+        assertTrue(library.missingAssets(bundle).isEmpty())
+    }
+
+    @Test
+    fun `buildBundle keeps an earlier copy of an asset that fails to download`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+
+        // An `Ignore` build downloads every asset again, even with a complete bundle on disk
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+        val manifest = library.fetchManifest()
+        library.buildBundle(manifest)
+
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+        val bundle = library.buildBundle(manifest)
+
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.css"))
+    }
+
+    @Test
+    fun `buildBundle returns the bundle on disk unchanged when every retry fails`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        val manifest = library.fetchManifest()
+        val first = library.buildBundle(manifest)
+
+        val second = library.buildBundle(manifest)
+
+        assertEquals(first.downloadDate, second.downloadDate)
+        assertEquals(first.bundleRoot, second.bundleRoot)
+        assertTrue(second.hasAssetData("https://example.com/plugin.css"))
+        assertFalse(second.hasAssetData("https://example.com/plugin.js"))
     }
 
     // MARK: - downloadAssetBundle Tests
