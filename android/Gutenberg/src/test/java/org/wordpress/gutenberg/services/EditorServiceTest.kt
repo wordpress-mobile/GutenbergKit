@@ -361,6 +361,40 @@ class EditorServiceTest {
     }
 
     @Test
+    fun `prepare treats a bundle the site's manifest went back to as the latest`() = runBlocking {
+        val earlierManifest = """
+            {
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script>",
+                "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
+                "allowed_block_types": []
+            }
+        """.trimIndent()
+        val mockClient = EditorServiceMockHTTPClient()
+        mockClient.manifestJson = earlierManifest
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.css")
+        val service = makeService(httpClient = mockClient)
+        val earlier = service.prepare().assetBundle
+
+        // A plugin is turned on, and its tracker is blocked
+        mockClient.manifestJson = pluginManifestJson
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
+        service.prepare()
+
+        // The plugin is turned off again, which repairs the earlier bundle
+        mockClient.manifestJson = earlierManifest
+        mockClient.failingDownloadURLs = emptySet()
+        val repaired = service.prepare().assetBundle
+        val manifestFetches = mockClient.requestedURLs.count { it.contains("editor-assets") }
+        val reused = service.prepare().assetBundle
+
+        assertEquals(earlier.bundleRoot, repaired.bundleRoot)
+        assertEquals(earlier.bundleRoot, reused.bundleRoot)
+        assertTrue(reused.hasAssetData("https://example.com/plugin.css"))
+        // It's the latest bundle and complete, so the manifest isn't checked again
+        assertEquals(manifestFetches, mockClient.requestedURLs.count { it.contains("editor-assets") })
+    }
+
+    @Test
     fun `prepare reuses a complete bundle without fetching the manifest`() = runBlocking {
         val mockClient = EditorServiceMockHTTPClient()
         mockClient.manifestJson = pluginManifestJson

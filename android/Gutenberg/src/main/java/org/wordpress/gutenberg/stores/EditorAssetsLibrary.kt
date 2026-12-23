@@ -23,6 +23,7 @@ import org.wordpress.gutenberg.model.http.EditorHttpMethod
 import java.io.File
 import java.io.IOException
 import java.net.URL
+import java.util.Date
 import java.util.UUID
 
 /**
@@ -148,8 +149,9 @@ class EditorAssetsLibrary(
     suspend fun downloadAssetBundle(
         progress: EditorProgressCallback? = null
     ): EditorAssetBundle {
+        val fetchDate = Date()
         val manifest = fetchManifest()
-        return buildBundle(manifest, progress)
+        return buildBundle(manifest, fetchedAt = fetchDate, progress = progress)
     }
 
     /**
@@ -179,11 +181,15 @@ class EditorAssetsLibrary(
      * downloaded, except under [EditorCachePolicy.Ignore], which downloads every asset. Each
      * downloaded asset is then moved into that bundle, which is returned.
      *
+     * The bundle returned is marked as matching the site's manifest at [fetchedAt], when the
+     * manifest was fetched, which makes it the latest bundle.
+     *
      * @throws IOException if more of the manifest's assets failed to download than the latest bundle
      *         on disk is missing. That bundle serves the editor better, so it stays the latest.
      */
     suspend fun buildBundle(
         manifest: LocalEditorAssetManifest,
+        fetchedAt: Date = Date(),
         progress: EditorProgressCallback? = null
     ): EditorAssetBundle = withContext(Dispatchers.IO) {
         // Don't bother building a bundle from an empty manifest
@@ -192,6 +198,26 @@ class EditorAssetsLibrary(
             return@withContext EditorAssetBundle.empty
         }
 
+        // Another library can publish a bundle for this manifest, or `cleanup()` remove this
+        // one, while this one works. Then what was found here is out of date, so look again.
+        var bundle: EditorAssetBundle? = null
+        while (bundle == null) {
+            bundle = reuseOrBuildBundle(manifest, fetchedAt, progress)
+        }
+        bundle
+    }
+
+    /**
+     * Returns the bundle on disk for [manifest] if it has every asset, and otherwise builds one.
+     *
+     * Returns `null` if another library published a bundle for the manifest, or `cleanup()`
+     * removed the one found, in the meantime. The caller then looks again.
+     */
+    private suspend fun reuseOrBuildBundle(
+        manifest: LocalEditorAssetManifest,
+        fetchedAt: Date,
+        progress: EditorProgressCallback?
+    ): EditorAssetBundle? {
         val existingBundle = existingBundle(manifest.checksum)
         val assets = downloadableAssets(manifest)
         val pending = if (existingBundle != null && cachePolicy != EditorCachePolicy.Ignore) {
@@ -202,7 +228,7 @@ class EditorAssetsLibrary(
 
         if (existingBundle != null && pending.isEmpty()) {
             progress?.invoke(EditorProgress(completed = 1, total = 1))
-            return@withContext handOut(existingBundle) ?: existingBundle
+            return markLatest(existingBundle, fetchedAt)
         }
 
         val tempDirectory = File(tempStorageRoot, UUID.randomUUID().toString())
@@ -220,7 +246,7 @@ class EditorAssetsLibrary(
         if (existingBundle != null) {
             publishAssets(downloaded, from = bundle, into = existingBundle)
             bundle.bundleRoot.deleteRecursively()
-            return@withContext handOut(existingBundle) ?: existingBundle
+            return markLatest(existingBundle, fetchedAt)
         }
 
         // Saving it would make it the latest bundle, and `cleanup()` would remove the others
@@ -245,7 +271,62 @@ class EditorAssetsLibrary(
         )
         bundle.setEditorRepresentation(editorRepresentation)
 
-        place(bundle)
+        val placed = place(bundle, matchedAt = fetchedAt, replacing = null)
+        if (placed == null) {
+            bundle.bundleRoot.deleteRecursively()
+        }
+        return placed
+    }
+
+    /**
+     * Records that the site's manifest matched [bundle] at [matchDate], and marks the bundle as
+     * handed out. This makes it the site's latest bundle, unless another manifest has been seen
+     * since.
+     *
+     * Returns `null` if the bundle is gone, or is no longer its manifest's latest bundle on disk:
+     * another library has published a newer one, and marking this one would put it back in front.
+     */
+    private fun markLatest(bundle: EditorAssetBundle, matchDate: Date): EditorAssetBundle? =
+        synchronized(storageLock) {
+            val recorded = existingBundle(bundle.id)
+            if (recorded == null || storageKey(recorded.bundleRoot) != storageKey(bundle.bundleRoot)) {
+                return@synchronized null
+            }
+
+            handedOut.add(storageKey(recorded.bundleRoot))
+
+            // Keep a later match date if another library has already recorded one
+            val latestBundle = recorded.copy(
+                lastCheckedDate = maxOf(recorded.lastMatchedDate, matchDate)
+            )
+
+            try {
+                rewriteManifest(latestBundle)
+            } catch (e: IOException) {
+                // The bundle is still complete and correct, so return it anyway. It just won't
+                // sort as the latest on disk.
+                Log.w(TAG, "Failed to mark asset bundle ${bundle.id} as the latest", e)
+            }
+
+            latestBundle
+        }
+
+    /**
+     * Overwrites [bundle]'s `manifest.json` in storage in one step, so a reader never sees it half
+     * written. Call it with [storageLock] held, after checking the bundle is still there.
+     */
+    private fun rewriteManifest(bundle: EditorAssetBundle) {
+        val manifestFile = File(bundle.bundleRoot, MANIFEST_FILENAME)
+        val staged = File(bundle.bundleRoot, "$MANIFEST_FILENAME.${UUID.randomUUID()}")
+
+        try {
+            staged.writeText(bundle.manifestData())
+            if (!staged.renameTo(manifestFile)) {
+                throw IOException("Failed to replace ${manifestFile.path}")
+            }
+        } finally {
+            staged.delete()
+        }
     }
 
     /**
@@ -473,11 +554,30 @@ class EditorAssetsLibrary(
      * no bundle or the whole of it.
      *
      * The directory is the manifest's checksum, or `<checksum>-<UUID>` if that's taken: a bundle
-     * on disk is never overwritten, because an editor may be reading it. The bundle is marked as
-     * handed out in the same step, so `cleanup()` can't remove it first.
+     * on disk is never overwritten, because an editor may be reading it. The bundle is dated
+     * [matchedAt] and marked as handed out in the same step, so `cleanup()` can't remove it first.
+     *
+     * [replacing] is the manifest's bundle on disk as the build found it, if any. Returns `null`,
+     * leaving [bundle] in place, if another library has published a bundle for the manifest since:
+     * this build didn't account for it.
      */
-    private fun place(bundle: EditorAssetBundle): EditorAssetBundle = synchronized(storageLock) {
+    private fun place(
+        bundle: EditorAssetBundle,
+        matchedAt: Date,
+        replacing: EditorAssetBundle?
+    ): EditorAssetBundle? = synchronized(storageLock) {
         require(bundle.id.isNotEmpty()) { "Bundle must have a valid ID" }
+
+        val recorded = existingBundle(bundle.id)
+        if (recorded != null && storageKey(recorded.bundleRoot) != replacing?.let { storageKey(it.bundleRoot) }) {
+            return@synchronized null
+        }
+
+        // The new bundle replaces the one on disk, so it must sort ahead of it, even if another
+        // library recorded a later match on that one than this build's fetch
+        val matchDate = recorded?.let { maxOf(matchedAt, Date(it.lastMatchedDate.time + 1)) } ?: matchedAt
+        bundle.copy(lastCheckedDate = matchDate).save()
+
         storageRoot.mkdirs()
 
         var destination = File(storageRoot, bundle.id)

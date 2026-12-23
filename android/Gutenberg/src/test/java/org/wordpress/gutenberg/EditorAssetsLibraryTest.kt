@@ -1004,6 +1004,35 @@ class EditorAssetsLibraryTest {
     }
 
     @Test
+    fun `cleanup keeps the bundle the site's manifest last matched, even if another was downloaded later`() = runBlocking {
+        val earlierManifest = uniqueManifestJSON("earlier-${UUID.randomUUID()}")
+        val planted = plantBundles(earlierManifest, uniqueManifestJSON("later-${UUID.randomUUID()}"))
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = earlierManifest.toByteArray()
+        val library = makeLibrary(httpClient = mockClient)
+
+        // The site goes back to the earlier manifest
+        val bundle = library.downloadAssetBundle()
+        library.cleanup()
+
+        assertEquals(planted[0].bundleRoot, bundle.bundleRoot)
+        assertEquals(listOf(planted[0].id), library.readAssetBundles().map { it.id })
+    }
+
+    @Test
+    fun `buildBundle dates a new bundle by when its manifest was fetched`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        val library = makeLibrary(httpClient = mockClient)
+        val fetchDate = java.util.Date(System.currentTimeMillis() - 60_000)
+
+        val bundle = library.buildBundle(library.fetchManifest(), fetchedAt = fetchDate)
+
+        assertEquals(fetchDate, bundle.lastCheckedDate)
+        assertEquals(fetchDate, library.readAssetBundles().first().lastCheckedDate)
+    }
+
+    @Test
     fun `handOut returns null for a bundle no longer on disk`() = runBlocking {
         val planted = plantBundles(uniqueManifestJSON("gone-${UUID.randomUUID()}"))
         val library = makeLibrary()
