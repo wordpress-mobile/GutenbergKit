@@ -118,6 +118,9 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
     /// Used by `EditorViewController.warmup()` to reduce first-render latency.
     private let isWarmupMode: Bool
 
+    /// The zoom the page has, to skip layout passes that don't change it.
+    private var textZoom = EditorTextZoom.unzoomed
+
     /// Transforms media before upload — resize, transcode, strip EXIF.
     ///
     /// To perform the upload yourself, pass a ``mediaUploader`` instead.
@@ -377,6 +380,10 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
         // FIXME: implement with CSS (bottom toolbar)
         webView.scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(top: 0, left: 0, bottom: 47, right: 0)
 
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            self.updateTextZoom()
+        }
+
         view.addSubview(webView)
         webView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -402,6 +409,12 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
             displayProgressView()
             dependencyLoader = EditorDependencyLoader(service: editorService, delegate: self)
         }
+    }
+
+    public override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // Rotation and iPad resizing change the width the zoomed page must fill.
+        updateTextZoom()
     }
 
     public override func viewDidAppear(_ animated: Bool) {
@@ -1075,13 +1088,20 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
     /// **Important**: Only after this method completes is it safe to call JS `editor` APIs
     ///
     private func didLoadEditor() {
+        let isReload = isReady
+        isReady = true
+
+        // A loaded page, including a reload, declares its own viewport. Zooming
+        // it before the web view fades in keeps the page from visibly re-wrapping.
+        textZoom = .unzoomed
+        updateTextZoom()
+
         // Guard against multiple onEditorLoaded events (e.g., from location.reload())
-        guard !self.isReady else {
+        guard !isReload else {
             return
         }
 
         self.hideActivityView()
-        self.isReady = true
 
         // The web editor always starts in visual mode, so restore code editor
         // mode when the host enabled it, including after a reload.
@@ -1104,6 +1124,24 @@ public final class EditorViewController: UIViewController, GutenbergEditorContro
         print("gutenbergkit-measure_editor-first-render:", duration)
 
         delegate?.editorDidLoad(self)
+    }
+
+    /// Zooms the page to match the system text size and the web view's width.
+    private func updateTextZoom() {
+        guard isReady else {
+            return
+        }
+        // WebKit insets the page by the side safe areas, e.g., in landscape on
+        // a notched iPhone, so the zoomed page must fill only the width between.
+        let zoom = EditorTextZoom(
+            viewWidth: webView.bounds.inset(by: webView.safeAreaInsets).width,
+            textScale: EditorTextZoom.textScale(for: traitCollection)
+        )
+        guard zoom != textZoom else {
+            return
+        }
+        textZoom = zoom
+        evaluate(zoom.script)
     }
 
     /// Called when the editor JavaScript emits the `onEditorUnavailable` message.
