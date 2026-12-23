@@ -270,6 +270,38 @@ class EditorAssetsLibraryTest {
     }
 
     @Test
+    fun `readAssetBundles orders bundles by when the site's manifest last matched them`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        val library = makeLibrary(httpClient = mockClient)
+
+        mockClient.getResponse = uniqueManifestJSON("earlier-${UUID.randomUUID()}").toByteArray()
+        val earlier = library.buildBundle(library.fetchManifest())
+        Thread.sleep(10)
+        mockClient.getResponse = uniqueManifestJSON("later-${UUID.randomUUID()}").toByteArray()
+        val later = library.buildBundle(library.fetchManifest())
+
+        // The site goes back to the earlier manifest
+        earlier.copy(lastCheckedDate = java.util.Date(later.downloadDate.time + 1000)).save()
+
+        assertEquals(listOf(earlier.id, later.id), library.readAssetBundles().map { it.id })
+    }
+
+    @Test
+    fun `EditorAssetBundle reads a manifest stored without a last-checked date`() {
+        val bundleRoot = tempFolder.newFolder("bundle")
+        val stored = EditorAssetBundle(manifest = LocalEditorAssetManifest.empty, bundleRoot = bundleRoot)
+        // As an earlier version wrote it
+        File(bundleRoot, "manifest.json").writeText(
+            stored.manifestData().also { assertFalse(it.contains("lastCheckedDate")) }
+        )
+
+        val bundle = EditorAssetBundle.fromFile(File(bundleRoot, "manifest.json"))
+
+        assertNull(bundle.lastCheckedDate)
+        assertEquals(stored.downloadDate, bundle.lastMatchedDate)
+    }
+
+    @Test
     fun `readAssetBundles ignores non-directory files in site root`() = runBlocking {
         val manifestJSON = uniqueManifestJSON("test-ignores-files-${UUID.randomUUID()}")
 

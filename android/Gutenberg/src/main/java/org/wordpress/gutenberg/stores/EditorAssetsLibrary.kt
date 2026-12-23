@@ -23,7 +23,6 @@ import org.wordpress.gutenberg.model.http.EditorHttpMethod
 import java.io.File
 import java.io.IOException
 import java.net.URL
-import java.util.Date
 import java.util.UUID
 
 /**
@@ -73,38 +72,24 @@ class EditorAssetsLibrary(
             val response = httpClient.perform(EditorHttpMethod.GET, url)
             val remoteManifest = RemoteEditorAssetManifest.fromData(response.stringData)
 
-            val downloadDate = existingBundleDownloadDate(remoteManifest.checksum)
-
-            if(downloadDate == null) {
-                return@withContext LocalEditorAssetManifest.fromRemoteManifest(remoteManifest)
-            }
-
-            if (cachePolicy.allowsResponseWith(downloadDate)) {
-                val existingBundle = existingBundle(remoteManifest.checksum)
-                if (existingBundle != null) {
-                    return@withContext existingBundle.manifest
-                }
+            val existingBundle = existingBundle(remoteManifest.checksum)
+            if (existingBundle != null && cachePolicy.allowsResponseWith(existingBundle.lastMatchedDate)) {
+                return@withContext existingBundle.manifest
             }
 
             LocalEditorAssetManifest.fromRemoteManifest(remoteManifest)
         }
 
-    /**
-     * Returns the download date for an existing bundle with the given checksum, or null if not found.
-     */
-    private fun existingBundleDownloadDate(checksum: String): Date? {
-        return existingBundle(checksum)?.downloadDate
-    }
-
     // MARK: - Bundle Handling
 
     /**
-     * The downloaded asset bundles for a given `EditorConfiguration`. Ordered newest to oldest.
+     * The downloaded asset bundles for a given `EditorConfiguration`, latest first: ordered by when
+     * the site's manifest last matched each one.
      */
     fun readAssetBundles(): List<EditorAssetBundle> = readAssetBundles { true }
 
     /**
-     * The bundles in directories whose names pass [isIncluded], newest first. Filtering by name
+     * The bundles in directories whose names pass [isIncluded], latest first. Filtering by name
      * first avoids decoding every bundle's manifest.
      */
     private fun readAssetBundles(isIncluded: (String) -> Boolean): List<EditorAssetBundle> {
@@ -125,7 +110,9 @@ class EditorAssetsLibrary(
                     null
                 }
             }
-            ?.sortedByDescending { it.downloadDate }
+            // Not by download date: a site can go back to an earlier manifest, whose bundle was
+            // downloaded before the one that replaced it
+            ?.sortedByDescending { it.lastMatchedDate }
             ?: emptyList()
     }
 
