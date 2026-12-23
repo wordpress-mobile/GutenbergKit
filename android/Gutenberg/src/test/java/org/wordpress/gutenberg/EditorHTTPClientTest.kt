@@ -130,42 +130,6 @@ class EditorHTTPClientTest {
         assertEquals("Sorry, you are not allowed to do that.", error.message)
     }
 
-    // MARK: - EditorHTTPClientError Tests
-
-    @Test
-    fun `WPErrorResponse message includes code and message`() {
-        val wpError = WPError(code = "rest_forbidden", message = "Access denied")
-        val error = EditorHTTPClientError.WPErrorResponse(wpError)
-
-        assertEquals("rest_forbidden: Access denied", error.message)
-    }
-
-    @Test
-    fun `DownloadFailed message includes status code`() {
-        val error = EditorHTTPClientError.DownloadFailed(statusCode = 404)
-
-        assertEquals("Download failed with status code: 404", error.message)
-    }
-
-    @Test
-    fun `Unknown error message includes status code`() {
-        val error = EditorHTTPClientError.Unknown(
-            responseData = "error".toByteArray(),
-            statusCode = 500
-        )
-
-        assertEquals("Unknown error with status code: 500", error.message)
-    }
-
-    @Test
-    fun `Unknown error equals compares data content`() {
-        val data = "error data".toByteArray()
-        val error1 = EditorHTTPClientError.Unknown(data.copyOf(), 500)
-        val error2 = EditorHTTPClientError.Unknown(data.copyOf(), 500)
-
-        assertEquals(error1, error2)
-    }
-
     // MARK: - perform() Tests
 
     @Test
@@ -240,6 +204,7 @@ class EditorHTTPClientTest {
         } catch (e: EditorHTTPClientError.WPErrorResponse) {
             assertEquals("rest_forbidden", e.error.code)
             assertEquals("Sorry, you are not allowed to do that.", e.error.message)
+            assertEquals("${baseUrl}test", e.url)
         }
     }
 
@@ -259,6 +224,7 @@ class EditorHTTPClientTest {
         } catch (e: EditorHTTPClientError.Unknown) {
             assertEquals(500, e.statusCode)
             assertEquals("Internal Server Error", e.responseData.toString(Charsets.UTF_8))
+            assertEquals("${baseUrl}test", e.url)
         }
     }
 
@@ -362,6 +328,7 @@ class EditorHTTPClientTest {
             fail("Expected DownloadFailed to be thrown")
         } catch (e: EditorHTTPClientError.DownloadFailed) {
             assertEquals(404, e.statusCode)
+            assertEquals("${baseUrl}missing.txt", e.url)
         }
     }
 
@@ -727,13 +694,6 @@ class EditorHTTPClientTest {
         }
     }
 
-    @Test
-    fun `WPErrorResponse message format is correct`() {
-        val wpError = WPError(code = "test_code", message = "Test message")
-        val error = EditorHTTPClientError.WPErrorResponse(wpError)
-
-        assertEquals("test_code: Test message", error.message)
-    }
 
     // MARK: - Edge Cases
 

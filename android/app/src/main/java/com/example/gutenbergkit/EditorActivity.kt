@@ -366,6 +366,8 @@ fun EditorScreen(
                         // The crashed editor's save lock no longer applies.
                         isSavingLocked = false
                     }
+                    // The logged error names the failed URL when it has one; the error view leaves it out.
+                    setEditorDidFailToLoad { _, error -> Log.e("EditorActivity", "Editor failed to load", error) }
                     setSaveAvailabilityListener { availability ->
                         isSavingLocked = availability.isSavingLocked
                     }

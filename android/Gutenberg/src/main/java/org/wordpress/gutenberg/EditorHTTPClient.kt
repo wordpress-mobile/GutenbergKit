@@ -79,12 +79,22 @@ data class WPError(
 
 /**
  * Errors that can occur during HTTP requests.
+ *
+ * Each carries the URL of the failed request for hosts to log or report. The URL is left out of
+ * [message], which the editor shows the user: asset URLs come from the site and can carry tokens.
+ * [toString] includes it, so a logged stack trace names the request; show users only [message].
  */
 sealed class EditorHTTPClientError : Exception() {
+    /** The URL of the request that failed. */
+    abstract val url: String
+
     /**
      * The server returned a WordPress-formatted error response.
      */
-    data class WPErrorResponse(val error: org.wordpress.gutenberg.WPError) : EditorHTTPClientError() {
+    data class WPErrorResponse(
+        val error: org.wordpress.gutenberg.WPError,
+        override val url: String
+    ) : EditorHTTPClientError() {
         override val message: String
             get() = "${error.code}: ${error.message}"
     }
@@ -92,7 +102,7 @@ sealed class EditorHTTPClientError : Exception() {
     /**
      * A file download failed with the given HTTP status code.
      */
-    data class DownloadFailed(val statusCode: Int) : EditorHTTPClientError() {
+    data class DownloadFailed(val statusCode: Int, override val url: String) : EditorHTTPClientError() {
         override val message: String
             get() = "Download failed with status code: $statusCode"
     }
@@ -100,21 +110,32 @@ sealed class EditorHTTPClientError : Exception() {
     /**
      * An unexpected error occurred with the given response data and status code.
      */
-    data class Unknown(val responseData: ByteArray, val statusCode: Int) : EditorHTTPClientError() {
+    data class Unknown(
+        val responseData: ByteArray,
+        val statusCode: Int,
+        override val url: String
+    ) : EditorHTTPClientError() {
         override val message: String
             get() = "Unknown error with status code: $statusCode"
 
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Unknown) return false
-            return responseData.contentEquals(other.responseData) && statusCode == other.statusCode
+            return responseData.contentEquals(other.responseData) &&
+                statusCode == other.statusCode &&
+                url == other.url
         }
 
         override fun hashCode(): Int {
             var result = responseData.contentHashCode()
             result = 31 * result + statusCode
+            result = 31 * result + url.hashCode()
             return result
         }
+
+        // The generated form prints every byte of the body, which buries a logged stack trace.
+        override fun toString(): String =
+            "Unknown(statusCode=$statusCode, url=$url, responseData=${responseData.size} bytes)"
     }
 }
 
@@ -173,7 +194,7 @@ class EditorHTTPClient(
 
             if (statusCode !in 200..299) {
                 Log.e(TAG, "HTTP error downloading $url: $statusCode")
-                throw EditorHTTPClientError.DownloadFailed(statusCode)
+                throw EditorHTTPClientError.DownloadFailed(statusCode, url)
             }
 
             response.body?.let { body ->
@@ -184,7 +205,7 @@ class EditorHTTPClient(
                     }
                 }
                 Log.d(TAG, "Downloaded file: file=${destination.absolutePath}, size=${destination.length()} bytes, url=$url")
-            } ?: throw EditorHTTPClientError.DownloadFailed(statusCode)
+            } ?: throw EditorHTTPClientError.DownloadFailed(statusCode, url)
 
             EditorHTTPClientDownloadResponse(
                 file = destination,
@@ -228,10 +249,10 @@ class EditorHTTPClient(
                 // Try to parse as WordPress error
                 val wpError = tryParseWPError(data)
                 if (wpError != null) {
-                    throw EditorHTTPClientError.WPErrorResponse(wpError)
+                    throw EditorHTTPClientError.WPErrorResponse(wpError, url)
                 }
 
-                throw EditorHTTPClientError.Unknown(data, statusCode)
+                throw EditorHTTPClientError.Unknown(data, statusCode, url)
             }
 
             EditorHTTPClientResponse(

@@ -26,6 +26,7 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -483,6 +484,17 @@ class GutenbergViewTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(gutenbergView, notified)
+    }
+
+    @Test
+    fun `onEditorUnavailable is not reported as a load failure`() {
+        var failure: Throwable? = null
+        gutenbergView.setEditorDidFailToLoad { _, error -> failure = error }
+
+        gutenbergView.postBridgeMessage("onEditorUnavailable")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull(failure)
     }
 
     @Test

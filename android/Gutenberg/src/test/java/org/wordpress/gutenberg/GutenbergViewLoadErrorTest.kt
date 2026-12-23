@@ -77,13 +77,49 @@ class GutenbergViewLoadErrorTest {
     }
 
     @Test
+    fun `a failed editor document load is reported to the host with its URL and reason`() {
+        val view = siteView()
+        shadowOf(Looper.getMainLooper()).idle()
+        var failedView: GutenbergView? = null
+        var failure: Throwable? = null
+        view.setEditorDidFailToLoad { failed, error ->
+            failedView = failed
+            failure = error
+        }
+
+        failMainFrameLoad(view, editorUrl)
+
+        assertEquals(view, failedView)
+        val error = failure as EditorDocumentLoadException
+        assertEquals(editorUrl, error.url)
+        assertEquals("net::ERR_CONNECTION_REFUSED", error.reason)
+    }
+
+    @Test
+    fun `an HTTP error for the editor document is reported to the host with its status`() {
+        val view = siteView()
+        shadowOf(Looper.getMainLooper()).idle()
+        var failure: Throwable? = null
+        view.setEditorDidFailToLoad { _, error -> failure = error }
+
+        respondWithNotFound(view, editorUrl, isForMainFrame = true)
+
+        val error = failure as EditorDocumentLoadException
+        assertEquals(editorUrl, error.url)
+        assertEquals("HTTP 404", error.reason)
+    }
+
+    @Test
     fun `a failed load of another page leaves the editor as it is`() {
         val view = siteView()
         shadowOf(Looper.getMainLooper()).idle()
+        var failure: Throwable? = null
+        view.setEditorDidFailToLoad { _, error -> failure = error }
 
         failMainFrameLoad(view, "https://example.com/wp-json/wp/v2/posts")
 
         assertEquals(View.VISIBLE, view.editorWebView.visibility)
+        assertNull("nothing failed to load", failure)
     }
 
     @Test

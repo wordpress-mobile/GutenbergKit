@@ -322,6 +322,7 @@ class GutenbergView : FrameLayout {
     private var openMediaLibraryListener: OpenMediaLibraryListener? = null
     private var editorDidBecomeAvailableListener: EditorAvailableListener? = null
     private var editorDidBecomeUnavailableListener: EditorUnavailableListener? = null
+    private var editorDidFailToLoadListener: EditorLoadFailureListener? = null
     private var logJsExceptionListener: LogJsExceptionListener? = null
     private var autocompleterTriggeredListener: AutocompleterTriggeredListener? = null
     private var modalDialogStateListener: ModalDialogStateListener? = null
@@ -417,6 +418,10 @@ class GutenbergView : FrameLayout {
 
     fun setEditorDidBecomeUnavailable(listener: EditorUnavailableListener?) {
         editorDidBecomeUnavailableListener = listener
+    }
+
+    fun setEditorDidFailToLoad(listener: EditorLoadFailureListener?) {
+        editorDidFailToLoadListener = listener
     }
 
     constructor(context: Context) : this(
@@ -541,6 +546,8 @@ class GutenbergView : FrameLayout {
      */
     private fun showErrorPhase(error: Throwable) {
         showErrorView { setError(error) }
+        // Posted, so a failure during construction still reaches a listener set right after it.
+        handler.post { editorDidFailToLoadListener?.onEditorFailedToLoad(this, error) }
     }
 
     /**
@@ -800,7 +807,13 @@ class GutenbergView : FrameLayout {
      */
     private fun showEditorLoadErrorPhase(url: Uri, reason: String?) {
         val isDevServer = BuildConfig.GUTENBERG_EDITOR_URL.isNotEmpty()
-        showErrorPhase(Exception(editorLoadErrorMessage(url, reason, isDevServer)))
+        showErrorPhase(
+            EditorDocumentLoadException(
+                url = url.toString(),
+                reason = reason,
+                message = editorLoadErrorMessage(url, reason, isDevServer)
+            )
+        )
     }
 
     /**
@@ -1336,6 +1349,21 @@ class GutenbergView : FrameLayout {
      */
     fun interface EditorUnavailableListener {
         fun onEditorUnavailable(view: GutenbergView?)
+    }
+
+    /**
+     * Notified after the editor fails to load and shows its error view in its place.
+     *
+     * [error] is an [EditorHTTPClientError] when a request for the editor's dependencies
+     * failed, whose `url` names the request, or an `IOException` when the network did.
+     * It is an [EditorDocumentLoadException] when the editor document itself failed to
+     * load. The error view shows only its message, so hosts can log or report the rest.
+     *
+     * A crash or a replaced editor document is reported to [EditorUnavailableListener]
+     * instead, even before the editor loads.
+     */
+    fun interface EditorLoadFailureListener {
+        fun onEditorFailedToLoad(view: GutenbergView, error: Throwable)
     }
 
     interface LogJsExceptionListener {
@@ -1897,6 +1925,7 @@ class GutenbergView : FrameLayout {
         logJsExceptionListener = null
         editorDidBecomeAvailableListener = null
         editorDidBecomeUnavailableListener = null
+        editorDidFailToLoadListener = null
         filePathCallback = null
         onFileChooserRequested = null
         autocompleterTriggeredListener = null
@@ -2142,6 +2171,20 @@ class GutenbergView : FrameLayout {
 class EditorNotReadyException : IllegalStateException(
     "The editor is not ready. Wait for onEditorAvailable before calling bridge methods."
 )
+
+/**
+ * Reported when the editor document at [url] failed to load, for [reason]: a
+ * WebView error description such as `net::ERR_FAILED`, or an HTTP status such as
+ * `HTTP 404`.
+ *
+ * [message], which the error view shows, is a hint for a dev server and otherwise
+ * null, so the error view falls back to its localized text.
+ */
+data class EditorDocumentLoadException(
+    val url: String,
+    val reason: String?,
+    override val message: String?
+) : Exception()
 
 /**
  * The script `getTitleAndContent` evaluates, shared so tests run exactly what the
