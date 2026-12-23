@@ -39,18 +39,14 @@ export function setUpGlobalErrorHandlers() {
 
 	// Catch unhandled promise rejections
 	window.addEventListener( 'unhandledrejection', ( event ) => {
-		// Convert rejection reason to Error if it isn't already
-		const errorObj =
-			event.reason instanceof Error
-				? event.reason
-				: new Error( String( event.reason ) );
+		const { error: errorObj, context } = normalizeRejection( event.reason );
 
 		if ( isExternalError( undefined, errorObj ) ) {
 			return;
 		}
 
 		logException( errorObj, {
-			context: {},
+			context,
 			tags: {},
 			isHandled: false,
 			handledBy: 'unhandledrejection',
@@ -110,4 +106,72 @@ function isExternalError( filename, errorObj ) {
 	}
 
 	return false;
+}
+
+const MAX_REASON_MESSAGE_LENGTH = 200;
+const MAX_REASON_KEYS = 10;
+
+/**
+ * Converts a promise rejection reason into an error to report and its context.
+ *
+ * Plain objects, such as API fetch failures (`{ code, message, data }`), would
+ * otherwise be reported as "[object Object]". Their code titles the report;
+ * the message stays in the context because translations would split one
+ * failure into an issue per locale. Context values are strings because the
+ * Android host parses them as strings.
+ *
+ * @param {unknown} reason - The rejection reason
+ * @return {{error: Error, context: Object<string, string>}} The error to report and its context
+ */
+function normalizeRejection( reason ) {
+	if ( reason instanceof Error ) {
+		return { error: reason, context: {} };
+	}
+
+	if ( typeof reason !== 'object' || reason === null ) {
+		return { error: new Error( String( reason ) ), context: {} };
+	}
+
+	const hasCode = typeof reason.code === 'string' && reason.code !== '';
+	const error = new Error(
+		`Unhandled rejection: ${
+			hasCode ? reason.code : 'object without code'
+		}`
+	);
+	const context = { reasonKeys: describeKeys( reason ) };
+
+	if ( hasCode ) {
+		context.reasonCode = reason.code;
+	}
+
+	if ( typeof reason.message === 'string' ) {
+		context.reasonMessage = reason.message.slice(
+			0,
+			MAX_REASON_MESSAGE_LENGTH
+		);
+	}
+
+	const status = reason.data?.status;
+	if ( typeof status === 'number' || typeof status === 'string' ) {
+		context.reasonStatus = String( status );
+	}
+
+	return { error, context };
+}
+
+/**
+ * Lists an object's own keys, sorted and capped, to hint at its source.
+ *
+ * @param {Object} object - The object to describe
+ * @return {string} The comma-separated keys, noting any beyond the cap
+ */
+function describeKeys( object ) {
+	const keys = Object.keys( object ).sort();
+	const listed = keys.slice( 0, MAX_REASON_KEYS );
+
+	if ( keys.length > MAX_REASON_KEYS ) {
+		listed.push( `+${ keys.length - MAX_REASON_KEYS } more` );
+	}
+
+	return listed.join( ', ' );
 }
