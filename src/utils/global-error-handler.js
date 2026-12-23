@@ -1,6 +1,9 @@
 import { logException } from './bridge';
 import { debug } from './logger';
 
+const MAX_REASON_MESSAGE_LENGTH = 200;
+const MAX_REASON_KEYS = 10;
+
 /**
  * Sets up global error handlers to catch and report unhandled errors
  * and promise rejections.
@@ -108,17 +111,15 @@ function isExternalError( filename, errorObj ) {
 	return false;
 }
 
-const MAX_REASON_MESSAGE_LENGTH = 200;
-const MAX_REASON_KEYS = 10;
-
 /**
  * Converts a promise rejection reason into an error to report and its context.
  *
  * Objects, such as API fetch failures (`{ code, message, data }`) or fetch
  * `Response`s, would otherwise be reported as "[object Object]" or similar.
  * Their code, or else their type, titles the report; the message stays in the
- * context so titles read the same in every locale. Context values are strings
- * because the Android host parses them as strings.
+ * context so titles read the same in every locale. Context values are flat
+ * strings because the Android host reads each with Gson's `asString`, which
+ * throws on nested objects.
  *
  * @param {unknown} reason - The rejection reason
  * @return {{error: Error, context: Object<string, string>}} The error to report and its context
@@ -135,11 +136,8 @@ function normalizeRejection( reason ) {
 	// The built-in type tag survives minification, unlike constructor names.
 	const type = Object.prototype.toString.call( reason ).slice( 8, -1 );
 	const hasCode = typeof reason.code === 'string' && reason.code !== '';
-	const error = new Error(
-		`Unhandled rejection: ${
-			hasCode ? reason.code : `${ type } without code`
-		}`
-	);
+	const title = hasCode ? reason.code : `${ type } without code`;
+	const error = new Error( `Unhandled rejection: ${ title }` );
 	const context = { reasonType: type, reasonKeys: describeKeys( reason ) };
 
 	if ( hasCode ) {

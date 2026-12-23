@@ -76,20 +76,18 @@ describe( 'setUpGlobalErrorHandlers', () => {
 		} );
 
 		it( 'reports primitive reasons as their string value', () => {
-			dispatchRejectionEvent( 'Timed out' );
+			const { error, context } = reportRejection( 'Timed out' );
 
-			const [ error, { context } ] = logException.mock.calls[ 0 ];
 			expect( error.message ).toBe( 'Timed out' );
 			expect( context ).toEqual( {} );
 		} );
 
 		it( 'titles object reasons by their code and keeps the message in context', () => {
-			dispatchRejectionEvent( {
+			const { error, context } = reportRejection( {
 				code: 'fetch_error',
 				message: 'Could not get a valid response from the server.',
 			} );
 
-			const [ error, { context } ] = logException.mock.calls[ 0 ];
 			expect( error.message ).toBe( 'Unhandled rejection: fetch_error' );
 			expect( context ).toEqual( {
 				reasonCode: 'fetch_error',
@@ -101,12 +99,11 @@ describe( 'setUpGlobalErrorHandlers', () => {
 		} );
 
 		it( 'reports the response status as a string', () => {
-			dispatchRejectionEvent( {
+			const { context } = reportRejection( {
 				code: 'invalid_json',
 				data: { status: 502 },
 			} );
 
-			const [ , { context } ] = logException.mock.calls[ 0 ];
 			expect( context ).toEqual( {
 				reasonCode: 'invalid_json',
 				reasonStatus: '502',
@@ -116,9 +113,8 @@ describe( 'setUpGlobalErrorHandlers', () => {
 		} );
 
 		it( 'titles object reasons without a code by their type', () => {
-			dispatchRejectionEvent( { foo: 1 } );
+			const { error, context } = reportRejection( { foo: 1 } );
 
-			const [ error, { context } ] = logException.mock.calls[ 0 ];
 			expect( error.message ).toBe(
 				'Unhandled rejection: Object without code'
 			);
@@ -129,9 +125,10 @@ describe( 'setUpGlobalErrorHandlers', () => {
 		} );
 
 		it( 'reports Response reasons by type and status', () => {
-			dispatchRejectionEvent( new Response( null, { status: 500 } ) );
+			const { error, context } = reportRejection(
+				new Response( null, { status: 500 } )
+			);
 
-			const [ error, { context } ] = logException.mock.calls[ 0 ];
 			expect( error.message ).toBe(
 				'Unhandled rejection: Response without code'
 			);
@@ -143,25 +140,23 @@ describe( 'setUpGlobalErrorHandlers', () => {
 		} );
 
 		it( 'truncates long messages', () => {
-			dispatchRejectionEvent( { code: 'x', message: 'a'.repeat( 300 ) } );
+			const { context } = reportRejection( {
+				code: 'x',
+				message: 'a'.repeat( 300 ),
+			} );
 
-			const [ , { context } ] = logException.mock.calls[ 0 ];
 			expect( context.reasonMessage ).toBe( 'a'.repeat( 200 ) );
 		} );
 
 		it( 'caps the listed keys', () => {
-			const reason = Object.fromEntries(
-				Array.from( { length: 12 }, ( _, i ) => [
-					`k${ String( i ).padStart( 2, '0' ) }`,
-					i,
-				] )
+			const { context } = reportRejection(
+				Object.fromEntries(
+					[ ...'abcdefghijkl' ].map( ( key ) => [ key, 1 ] )
+				)
 			);
 
-			dispatchRejectionEvent( reason );
-
-			const [ , { context } ] = logException.mock.calls[ 0 ];
 			expect( context.reasonKeys ).toBe(
-				'k00, k01, k02, k03, k04, k05, k06, k07, k08, k09, +2 more'
+				'a, b, c, d, e, f, g, h, i, j, +2 more'
 			);
 		} );
 	} );
@@ -177,4 +172,10 @@ function dispatchRejectionEvent( reason ) {
 	const event = new Event( 'unhandledrejection' );
 	event.reason = reason;
 	window.dispatchEvent( event );
+}
+
+function reportRejection( reason ) {
+	dispatchRejectionEvent( reason );
+	const [ error, { context } ] = logException.mock.calls[ 0 ];
+	return { error, context };
 }
