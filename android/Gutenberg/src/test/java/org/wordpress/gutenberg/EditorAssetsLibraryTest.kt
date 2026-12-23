@@ -3,6 +3,7 @@ package org.wordpress.gutenberg
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -600,7 +601,7 @@ class EditorAssetsLibraryTest {
     }
 
     @Test
-    fun `buildBundle adds retried assets to the bundle on disk without rewriting it`() = runBlocking {
+    fun `buildBundle retries missing assets in a new bundle, leaving the one on disk unchanged`() = runBlocking {
         val mockClient = EditorAssetsLibraryMockHTTPClient()
         mockClient.getResponse = assetManifestJSON.toByteArray()
         mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
@@ -616,15 +617,26 @@ class EditorAssetsLibraryTest {
         mockClient.failingDownloadURLs = emptySet()
         val second = library.buildBundle(manifest)
 
-        assertEquals(first.bundleRoot, second.bundleRoot)
+        assertNotEquals(first.bundleRoot, second.bundleRoot)
+        assertEquals(second.bundleRoot, library.readAssetBundles().first().bundleRoot)
         assertTrue(second.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(second.hasAssetData("https://example.com/plugin.css"))
+        assertFalse(first.hasAssetData("https://example.com/plugin.js"))
         assertEquals(1_000_000_000_000, cachedStyle.lastModified())
-        // No staged file is left behind
-        assertEquals(
-            listOf("plugin.js"),
-            second.assetDataPath("https://example.com/plugin.js").parentFile!!.list()!!
-                .filter { it.startsWith("plugin.js") }
-        )
+    }
+
+    @Test
+    fun `buildBundle under Ignore returns the bundle on disk when every asset comes back the same`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+        val manifest = library.fetchManifest()
+        val first = library.buildBundle(manifest)
+
+        val second = library.buildBundle(manifest)
+
+        assertEquals(first.bundleRoot, second.bundleRoot)
+        assertEquals(1, library.readAssetBundles().size)
     }
 
     @Test

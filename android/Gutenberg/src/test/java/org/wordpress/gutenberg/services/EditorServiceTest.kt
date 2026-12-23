@@ -387,8 +387,8 @@ class EditorServiceTest {
         val manifestFetches = mockClient.requestedURLs.count { it.contains("editor-assets") }
         val reused = service.prepare().assetBundle
 
-        assertEquals(earlier.bundleRoot, repaired.bundleRoot)
-        assertEquals(earlier.bundleRoot, reused.bundleRoot)
+        assertEquals(earlier.id, repaired.id)
+        assertEquals(repaired.bundleRoot, reused.bundleRoot)
         assertTrue(reused.hasAssetData("https://example.com/plugin.css"))
         // It's the latest bundle and complete, so the manifest isn't checked again
         assertEquals(manifestFetches, mockClient.requestedURLs.count { it.contains("editor-assets") })
