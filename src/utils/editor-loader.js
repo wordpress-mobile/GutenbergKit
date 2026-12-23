@@ -59,41 +59,49 @@ async function processEditorAssets( assets ) {
  *
  * @param {string} html The HTML content to parse for assets.
  *
- * @todo Remove the core and Gutenberg asset filtering once the relevant Jetpack
- * plugin release is available that excludes these assets from the editor assets
- * endpoint response. See: https://github.com/Automattic/jetpack/pull/45715
+ * @todo Remove the core and Gutenberg asset filtering once few sites run a
+ * Jetpack release older than 15.3, which added the endpoint's `exclude` support.
+ * See: https://github.com/Automattic/jetpack/pull/45715
  *
- * @todo Replace the client `lodash-js-after` script filtering with more robust
- * server-side filtering in the editor assets endpoint.
+ * @todo Remove the `lodash-js-after` filtering once the editor assets endpoint
+ * excludes inline scripts by their parent script rather than by handle prefix.
  */
 async function loadAssets( html ) {
 	const doc = new window.DOMParser().parseFromString( html, 'text/html' );
-
-	const newAssets = Array.from(
+	const assets = Array.from(
 		doc.querySelectorAll( 'link[rel="stylesheet"],script' )
-	).filter( ( asset ) => {
+	);
+
+	/*
+	 * Inline scripts precede or follow their script, so collect the excluded
+	 * scripts' inline script IDs before filtering.
+	 */
+	const excludedInlineScriptIds = getCoreOrGutenbergInlineScriptIds( assets );
+
+	const newAssets = assets.filter( ( asset ) => {
 		/**
 		 * Exclude WordPress core and Gutenberg assets to avoid loading duplicate
 		 * assets, which causes editor loading failures.
-		 *
-		 * This is a temporary measure until users update to the latest Jetpack REST
-		 * API endpoint that excludes these assets. This can be removed a few weeks
-		 * after the relevant Jetpack plugin release.
-		 *
-		 * See: https://github.com/Automattic/jetpack/pull/45715
 		 */
-		const coreOrGutenbergRegex = new RegExp(
-			'wp-(includes|admin)/(js|css)|plugins/gutenberg(-core)?/'
-		);
-		if ( coreOrGutenbergRegex.test( asset.src || asset.href ) ) {
+		if ( isCoreOrGutenbergAsset( asset ) ) {
+			return false;
+		}
+
+		/**
+		 * Exclude the inline scripts of excluded core and Gutenberg scripts, which
+		 * otherwise run without them. For example, `wp-editor-js-after` throws
+		 * when it runs without `wp-editor-js`.
+		 */
+		if ( excludedInlineScriptIds.has( asset.id ) ) {
 			return false;
 		}
 
 		/**
 		 * WordPress's lodash-js-after inline script calls _.noConflict() to
 		 * restore window._ to Underscore.js. GutenbergKit doesn't load
-		 * Underscore, so this wipes window._ to undefined. Ideally, this filtering
-		 * occurs in the editor assets endpoint.
+		 * Underscore, so this wipes window._ to undefined. The endpoint excludes
+		 * the `lodash` script but keeps this inline script, so the filtering above
+		 * misses it.
 		 */
 		if ( asset.id === 'lodash-js-after' ) {
 			return false;
@@ -109,6 +117,49 @@ async function loadAssets( html ) {
 	for ( const newAsset of newAssets ) {
 		await loadAsset( newAsset );
 	}
+}
+
+/**
+ * Get the IDs of the inline scripts that belong to core and Gutenberg scripts.
+ *
+ * WordPress prints a script registered under `handle` with the ID `handle-js`,
+ * and its inline scripts with the IDs `handle-js-translations`,
+ * `handle-js-before`, `handle-js-extra` and `handle-js-after`.
+ *
+ * @param {HTMLElement[]} assets The parsed asset elements.
+ *
+ * @return {Set<string>} The inline script IDs.
+ */
+function getCoreOrGutenbergInlineScriptIds( assets ) {
+	const ids = new Set();
+
+	for ( const asset of assets ) {
+		if (
+			! asset.id.endsWith( '-js' ) ||
+			! isCoreOrGutenbergAsset( asset )
+		) {
+			continue;
+		}
+
+		for ( const suffix of [ 'translations', 'before', 'extra', 'after' ] ) {
+			ids.add( `${ asset.id }-${ suffix }` );
+		}
+	}
+
+	return ids;
+}
+
+/**
+ * Determine whether an asset is a WordPress core or Gutenberg plugin file.
+ *
+ * @param {HTMLElement} asset A parsed `link` or `script` element.
+ *
+ * @return {boolean} Whether the asset's URL is a core or Gutenberg file.
+ */
+function isCoreOrGutenbergAsset( asset ) {
+	return /wp-(includes|admin)\/(js|css)|plugins\/gutenberg(-core)?\//.test(
+		asset.src || asset.href
+	);
 }
 
 /**
