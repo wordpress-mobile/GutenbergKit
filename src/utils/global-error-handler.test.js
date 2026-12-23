@@ -95,6 +95,7 @@ describe( 'setUpGlobalErrorHandlers', () => {
 				reasonCode: 'fetch_error',
 				reasonMessage:
 					'Could not get a valid response from the server.',
+				reasonType: 'Object',
 				reasonKeys: 'code, message',
 			} );
 		} );
@@ -109,18 +110,36 @@ describe( 'setUpGlobalErrorHandlers', () => {
 			expect( context ).toEqual( {
 				reasonCode: 'invalid_json',
 				reasonStatus: '502',
+				reasonType: 'Object',
 				reasonKeys: 'code, data',
 			} );
 		} );
 
-		it( 'titles object reasons without a code generically', () => {
+		it( 'titles object reasons without a code by their type', () => {
 			dispatchRejectionEvent( { foo: 1 } );
 
 			const [ error, { context } ] = logException.mock.calls[ 0 ];
 			expect( error.message ).toBe(
-				'Unhandled rejection: object without code'
+				'Unhandled rejection: Object without code'
 			);
-			expect( context ).toEqual( { reasonKeys: 'foo' } );
+			expect( context ).toEqual( {
+				reasonType: 'Object',
+				reasonKeys: 'foo',
+			} );
+		} );
+
+		it( 'reports Response reasons by type and status', () => {
+			dispatchRejectionEvent( new Response( null, { status: 500 } ) );
+
+			const [ error, { context } ] = logException.mock.calls[ 0 ];
+			expect( error.message ).toBe(
+				'Unhandled rejection: Response without code'
+			);
+			expect( context ).toEqual( {
+				reasonType: 'Response',
+				reasonStatus: '500',
+				reasonKeys: '',
+			} );
 		} );
 
 		it( 'truncates long messages', () => {

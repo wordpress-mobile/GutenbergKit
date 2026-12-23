@@ -114,11 +114,11 @@ const MAX_REASON_KEYS = 10;
 /**
  * Converts a promise rejection reason into an error to report and its context.
  *
- * Plain objects, such as API fetch failures (`{ code, message, data }`), would
- * otherwise be reported as "[object Object]". Their code titles the report;
- * the message stays in the context because translations would split one
- * failure into an issue per locale. Context values are strings because the
- * Android host parses them as strings.
+ * Objects, such as API fetch failures (`{ code, message, data }`) or fetch
+ * `Response`s, would otherwise be reported as "[object Object]" or similar.
+ * Their code, or else their type, titles the report; the message stays in the
+ * context so titles read the same in every locale. Context values are strings
+ * because the Android host parses them as strings.
  *
  * @param {unknown} reason - The rejection reason
  * @return {{error: Error, context: Object<string, string>}} The error to report and its context
@@ -132,13 +132,15 @@ function normalizeRejection( reason ) {
 		return { error: new Error( String( reason ) ), context: {} };
 	}
 
+	// The built-in type tag survives minification, unlike constructor names.
+	const type = Object.prototype.toString.call( reason ).slice( 8, -1 );
 	const hasCode = typeof reason.code === 'string' && reason.code !== '';
 	const error = new Error(
 		`Unhandled rejection: ${
-			hasCode ? reason.code : 'object without code'
+			hasCode ? reason.code : `${ type } without code`
 		}`
 	);
-	const context = { reasonKeys: describeKeys( reason ) };
+	const context = { reasonType: type, reasonKeys: describeKeys( reason ) };
 
 	if ( hasCode ) {
 		context.reasonCode = reason.code;
@@ -151,7 +153,8 @@ function normalizeRejection( reason ) {
 		);
 	}
 
-	const status = reason.data?.status;
+	// API fetch errors nest the status in `data`; a `Response` carries its own.
+	const status = reason.data?.status ?? reason.status;
 	if ( typeof status === 'number' || typeof status === 'string' ) {
 		context.reasonStatus = String( status );
 	}
