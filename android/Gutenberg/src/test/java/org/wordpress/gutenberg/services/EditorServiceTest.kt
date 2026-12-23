@@ -291,13 +291,13 @@ class EditorServiceTest {
     }
 
     @Test
-    fun `prepare uses the bundle on disk when no asset of a new manifest downloads`() = runBlocking {
+    fun `prepare keeps earlier copies of unchanged assets when no asset of a new manifest downloads`() = runBlocking {
         val mockClient = EditorServiceMockHTTPClient()
         mockClient.manifestJson = pluginManifestJson
         mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
         val service = makeService(httpClient = mockClient)
 
-        val first = service.prepare()
+        service.prepare()
 
         // A plugin update changes the manifest, and then the connection drops
         mockClient.manifestJson = pluginManifestJson.replace("plugin.css", "plugin.css?ver=2")
@@ -306,10 +306,11 @@ class EditorServiceTest {
             "https://stats.example.com/w.js",
             "https://example.com/plugin.css?ver=2"
         )
-        val second = service.prepare()
+        val second = service.prepare().assetBundle
 
-        assertEquals(first.assetBundle.id, second.assetBundle.id)
-        assertEquals(1, service.fetchAssetBundleCount())
+        assertTrue(second.hasAssetData("https://example.com/plugin.js"))
+        assertFalse(second.hasAssetData("https://stats.example.com/w.js"))
+        assertFalse(second.hasAssetData("https://example.com/plugin.css?ver=2"))
     }
 
     @Test
@@ -338,26 +339,31 @@ class EditorServiceTest {
     }
 
     @Test
-    fun `prepare uses the bundle on disk when a new manifest's bundle would be missing more assets`() = runBlocking {
+    fun `prepare retries only the blocked assets of a new manifest with more of them`() = runBlocking {
         val mockClient = EditorServiceMockHTTPClient()
         mockClient.manifestJson = pluginManifestJson
         mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
         val service = makeService(httpClient = mockClient)
 
-        val first = service.prepare()
+        service.prepare()
 
-        // A plugin update changes the manifest, and the connection drops after one download
-        mockClient.manifestJson = pluginManifestJson
-            .replace("plugin.js", "plugin.js?ver=2")
-            .replace("plugin.css", "plugin.css?ver=2")
-        mockClient.failingDownloadURLs = setOf(
-            "https://stats.example.com/w.js",
-            "https://example.com/plugin.css?ver=2"
+        // A new plugin adds a tracker that's blocked too
+        mockClient.manifestJson = pluginManifestJson.replace(
+            "</script>\",",
+            "</script><script src=\\\"https://tracker.example.com/t.js\\\"></script>\","
         )
-        val second = service.prepare()
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js", "https://tracker.example.com/t.js")
+        val second = service.prepare().assetBundle
+        val downloadsBefore = mockClient.downloadedURLs.size
+        val third = service.prepare().assetBundle
 
-        assertEquals(first.assetBundle.id, second.assetBundle.id)
-        assertEquals(1, service.fetchAssetBundleCount())
+        assertEquals(second.bundleRoot, third.bundleRoot)
+        assertTrue(third.hasAssetData("https://example.com/plugin.js"))
+        // The new manifest's bundle is kept, so the next prepare doesn't download it again
+        assertEquals(
+            setOf("https://stats.example.com/w.js", "https://tracker.example.com/t.js"),
+            mockClient.downloadedURLs.drop(downloadsBefore).toSet()
+        )
     }
 
     @Test

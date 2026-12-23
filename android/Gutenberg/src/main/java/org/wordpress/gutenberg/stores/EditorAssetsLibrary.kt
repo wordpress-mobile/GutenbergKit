@@ -143,8 +143,8 @@ class EditorAssetsLibrary(
      *
      * @param progress An optional callback that receives progress updates as assets are downloaded.
      * @return The downloaded `EditorAssetBundle` containing all cached assets.
-     * @throws Exception if the manifest cannot be fetched, or as described in [buildBundle]. Assets
-     *         that fail to download are left out of the bundle.
+     * @throws Exception if the manifest cannot be fetched. Assets that fail to download are left
+     *         out of the bundle, as described in [buildBundle].
      */
     suspend fun downloadAssetBundle(
         progress: EditorProgressCallback? = null
@@ -186,8 +186,8 @@ class EditorAssetsLibrary(
      * The bundle returned is marked as matching the site's manifest at [fetchedAt], when the
      * manifest was fetched, which makes it the latest bundle.
      *
-     * @throws IOException if more of the manifest's assets failed to download than the latest bundle
-     *         on disk is missing. That bundle serves the editor better, so it stays the latest.
+     * An asset that fails to download is copied from the latest bundle on disk whose manifest
+     * links the same URL. Without one, the asset is left out, and the bundle reads as missing it.
      */
     suspend fun buildBundle(
         manifest: LocalEditorAssetManifest,
@@ -240,14 +240,15 @@ class EditorAssetsLibrary(
 
         val downloaded = downloadAssets(pending, into = bundle, total = assets.size, progress)
 
+        // For an asset that failed to download, an earlier copy from disk is better than none
+        val carried = carryForward(pending - downloaded.toSet(), into = bundle)
+
         if (existingBundle != null) {
             // Checked before copying anything, so a retry that fails again costs no disk work
             val isUnchanged = if (keepsExistingAssets) {
-                downloaded.isEmpty()
+                downloaded.isEmpty() && carried.isEmpty()
             } else {
-                // Under `Ignore`, an asset that failed to download keeps its copy on disk
-                val kept = copyAssets(from = existingBundle, into = bundle, assets)
-                hasSameAssets(bundle, existingBundle, kept)
+                hasSameAssets(bundle, existingBundle)
             }
 
             if (isUnchanged) {
@@ -258,18 +259,6 @@ class EditorAssetsLibrary(
             if (keepsExistingAssets) {
                 copyAssets(from = existingBundle, into = bundle, assets)
             }
-        }
-
-        // Saving a new manifest's bundle would make it the latest, and `cleanup()` would remove
-        // the others
-        val failedCount = pending.size - downloaded.size
-        val latestBundle = readAssetBundles().firstOrNull()
-        if (existingBundle == null && latestBundle != null && failedCount > missingAssets(latestBundle).size) {
-            bundle.bundleRoot.deleteRecursively()
-            throw IOException(
-                "$failedCount of the asset bundle's ${pending.size} assets failed to download, " +
-                    "more than the latest bundle on disk is missing"
-            )
         }
 
         // Write the manifest
@@ -355,19 +344,8 @@ class EditorAssetsLibrary(
         manifest.assetUrls.filter { isSupportedAsset(it) }
 
     private fun missingAssets(bundle: EditorAssetBundle, assets: List<String>): List<String> =
-        assets.filter { url ->
-            // An asset whose path can't be stored in the bundle can never be downloaded into it
-            try {
-                !bundle.hasAssetData(url)
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "Unexpected asset path: $url", e)
-                false
-            } catch (e: IOException) {
-                // A path the file system rejects, such as a name over its length limit
-                Log.w(TAG, "Unexpected asset path: $url", e)
-                false
-            }
-        }
+        // An asset whose path can't be stored in the bundle can never be downloaded into it
+        assets.filter { url -> assetFile(bundle, url)?.exists() == false }
 
     /**
      * Downloads [assets] concurrently into [into], returning the ones that downloaded.
@@ -437,37 +415,61 @@ class EditorAssetsLibrary(
         from: EditorAssetBundle,
         into: EditorAssetBundle,
         assets: List<String>
-    ): Set<String> {
-        val copied = mutableSetOf<String>()
+    ): Set<String> = assets.filterTo(mutableSetOf()) { url -> copyAsset(url, from, into) }
 
-        for (url in assets) {
-            val source = assetFile(from, url)
-            val destination = assetFile(into, url)
-            if (source == null || destination == null || !source.exists() || destination.exists()) {
-                continue
-            }
+    /**
+     * Copies the asset at [url] from [from] into [into], if [from] has it and [into] doesn't.
+     * Returns whether it copied it.
+     */
+    private fun copyAsset(url: String, from: EditorAssetBundle, into: EditorAssetBundle): Boolean {
+        val source = assetFile(from, url)?.takeIf { it.exists() } ?: return false
+        val destination = assetFile(into, url)?.takeIf { !it.exists() } ?: return false
 
-            try {
-                destination.parentFile?.mkdirs()
-                source.copyTo(destination)
-                copied.add(url)
-            } catch (e: IOException) {
-                // Most likely `cleanup()` removed the source bundle. Remove any partial copy, so
-                // the asset reads as missing.
-                Log.w(TAG, "Failed to copy asset: $url", e)
-                destination.delete()
-            }
+        return try {
+            destination.parentFile?.mkdirs()
+            source.copyTo(destination)
+            true
+        } catch (e: IOException) {
+            // Most likely `cleanup()` removed the source bundle. Remove any partial copy, so the
+            // asset reads as missing.
+            Log.w(TAG, "Failed to copy asset: $url", e)
+            destination.delete()
+            false
+        }
+    }
+
+    /**
+     * Copies each of [assets], which failed to download into [into], from the latest bundle on
+     * disk that has it under the same URL. Returns the assets it copied.
+     *
+     * That isn't always the site's latest bundle: a site can go back to an earlier manifest, whose
+     * assets only that manifest's bundle has. The URL must appear in the bundle's manifest, not just
+     * its path on disk: a bundle stores `plugin.js?ver=1` and `plugin.js?ver=2` at the same path.
+     */
+    private fun carryForward(assets: List<String>, into: EditorAssetBundle): Set<String> {
+        if (assets.isEmpty()) {
+            return emptySet()
         }
 
-        return copied
+        val sources = readAssetBundles()
+        val carried = mutableSetOf<String>()
+
+        for (url in assets) {
+            val source = sources.firstOrNull { bundle ->
+                url in bundle.manifest.assetUrls && assetFile(bundle, url)?.exists() == true
+            } ?: continue
+
+            carried += copyAssets(from = source, into = into, listOf(url))
+        }
+
+        return carried
     }
 
     /**
      * Whether [draft] and [other], a bundle of the same manifest, have the same assets: each
-     * asset is either missing from both or identical in both. An asset in [kept] was copied from
-     * [other], so it's identical by construction.
+     * asset is either missing from both or identical in both.
      */
-    private fun hasSameAssets(draft: EditorAssetBundle, other: EditorAssetBundle, kept: Set<String>): Boolean =
+    private fun hasSameAssets(draft: EditorAssetBundle, other: EditorAssetBundle): Boolean =
         downloadableAssets(draft.manifest).all { url ->
             val draftFile = assetFile(draft, url)
             val otherFile = assetFile(other, url)
@@ -475,7 +477,6 @@ class EditorAssetsLibrary(
             when {
                 draftFile == null || otherFile == null -> true
                 !draftFile.exists() -> !otherFile.exists()
-                url in kept -> otherFile.exists()
                 else -> otherFile.exists() && draftFile.readBytes().contentEquals(otherFile.readBytes())
             }
         }
@@ -487,8 +488,11 @@ class EditorAssetsLibrary(
         try {
             bundle.assetDataPath(url)
         } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Unexpected asset path: $url", e)
             null
         } catch (e: IOException) {
+            // A path the file system rejects, such as a name over its length limit
+            Log.w(TAG, "Unexpected asset path: $url", e)
             null
         }
 
