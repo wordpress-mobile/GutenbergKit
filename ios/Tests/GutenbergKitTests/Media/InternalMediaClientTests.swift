@@ -379,8 +379,9 @@ struct MultipartBodyStreamTests {
       stream.close()
       writer.cancel()
     }
-    // Far fewer than one each, with room for whatever else is running alongside.
-    #expect(during - before < 30, "a hundred unread bodies added \(during - before) threads")
+    // Far fewer than one each. The count covers the whole process, so tests running
+    // alongside have added up to 36 on CI.
+    #expect(during - before < 50, "a hundred unread bodies added \(during - before) threads")
   }
 
   /// Starts `writer` and waits for it to finish. `true` if it wrote the whole body.
