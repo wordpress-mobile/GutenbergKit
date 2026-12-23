@@ -224,6 +224,48 @@ class EditorAssetsLibraryStorageTest {
         assertEquals(1, library.readAssetBundles().size)
     }
 
+    @Test
+    fun `cleanup removes a bundle that an interrupted delete left without its editor representation`() =
+        assertCleanupRemovesDamagedBundle { File(it, "editor-representation.json").delete() }
+
+    @Test
+    fun `cleanup removes a bundle that an interrupted delete left without its manifest`() =
+        assertCleanupRemovesDamagedBundle { File(it, "manifest.json").delete() }
+
+    @Test
+    fun `cleanup removes a bundle whose manifest can't be read`() =
+        assertCleanupRemovesDamagedBundle { File(it, "manifest.json").writeText("{") }
+
+    @Test
+    fun `cleanup keeps files in the site's storage that aren't bundles`() = runBlocking {
+        plantBundles(uniqueManifestJSON("planted-${UUID.randomUUID()}"))
+        val file = File(storageRoot, "notes.txt").apply { writeText("kept") }
+        val library = makeLibrary()
+
+        library.cleanup()
+
+        assertTrue(file.exists())
+        assertEquals(1, library.readAssetBundles().size)
+    }
+
+    /**
+     * Damages the earlier of two planted bundles with [damage], then checks that `cleanup()`
+     * removes it and keeps the latest.
+     */
+    private fun assertCleanupRemovesDamagedBundle(damage: (File) -> Unit) = runBlocking {
+        val planted = plantBundles(
+            uniqueManifestJSON("damaged-${UUID.randomUUID()}"),
+            uniqueManifestJSON("latest-${UUID.randomUUID()}")
+        )
+        damage(planted[0].bundleRoot)
+        val library = makeLibrary()
+
+        library.cleanup()
+
+        assertFalse(planted[0].bundleRoot.exists())
+        assertEquals(listOf(planted[1].bundleRoot), library.readAssetBundles().map { it.bundleRoot })
+    }
+
     /**
      * Puts a bundle for each of [manifests] in [storageRoot], as an earlier launch would have left
      * them. The last manifest's bundle is the latest, and none has been handed out by this process,

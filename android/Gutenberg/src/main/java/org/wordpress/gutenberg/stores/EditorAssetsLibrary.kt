@@ -555,21 +555,17 @@ class EditorAssetsLibrary(
      * holding, may be reading it. A cleanup after the next launch removes those.
      */
     fun cleanup(): Unit = synchronized(storageLock) {
-        val bundles = readAssetBundles().drop(1)
-            .filter { storageKey(it.bundleRoot) !in handedOut }
+        val kept = readAssetBundles().take(1).map { storageKey(it.bundleRoot) }.toSet() + handedOut
 
-        for (bundle in bundles) {
-            try {
-                bundle.bundleRoot.deleteRecursively()
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to remove bundle: ${bundle.id}", e)
+        // Bundles are moved into storage whole while holding the lock, so any other directory
+        // was left by a move or a delete that was interrupted: a staged `.download` copy, or a
+        // bundle missing files that `readAssetBundles()` skips. None is in use, so it goes too.
+        val directories = storageRoot.listFiles { file -> file.isDirectory }.orEmpty()
+        for (directory in directories.filter { storageKey(it) !in kept }) {
+            if (!directory.deleteRecursively()) {
+                Log.w(TAG, "Failed to remove asset bundle directory: ${directory.name}")
             }
         }
-
-        // Left by a move into storage that was interrupted. Moves hold the lock, so none is
-        // in progress.
-        storageRoot.listFiles { file -> file.isDirectory && file.name.endsWith(".download") }
-            ?.forEach { it.deleteRecursively() }
     }
 
     /**
