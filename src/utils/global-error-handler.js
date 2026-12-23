@@ -44,7 +44,13 @@ export function setUpGlobalErrorHandlers() {
 	window.addEventListener( 'unhandledrejection', ( event ) => {
 		const { error: errorObj, context } = normalizeRejection( event.reason );
 
-		if ( isExternalError( undefined, errorObj ) ) {
+		// Only a thrown Error's stack can point at an external script; errors
+		// built here hold our own frames, plus a message line that V8 includes
+		// and that a code like `http_request_failed` would falsely match.
+		if (
+			event.reason instanceof Error &&
+			isExternalError( undefined, errorObj )
+		) {
 			return;
 		}
 

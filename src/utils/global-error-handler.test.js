@@ -75,6 +75,26 @@ describe( 'setUpGlobalErrorHandlers', () => {
 			} );
 		} );
 
+		it( 'ignores Error reasons thrown by external scripts', () => {
+			const error = new Error( 'Boom' );
+			error.stack =
+				'Error: Boom\n    at load (https://cdn.example.com/plugin.js:1:1)';
+
+			dispatchRejectionEvent( error );
+
+			expect( logException ).not.toHaveBeenCalled();
+		} );
+
+		it( 'reports codes that mention http', () => {
+			const { error } = reportRejection( {
+				code: 'http_request_failed',
+			} );
+
+			expect( error.message ).toBe(
+				'Unhandled rejection: http_request_failed'
+			);
+		} );
+
 		it( 'reports primitive reasons as their string value', () => {
 			const { error, context } = reportRejection( 'Timed out' );
 
