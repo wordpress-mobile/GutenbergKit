@@ -280,10 +280,14 @@ class EditorService(
     private suspend fun prepareAssetBundle(): EditorAssetBundle {
         val latestAssetBundle = assetLibrary.readAssetBundles().firstOrNull()
 
-        // A bundle missing assets that failed to download is rebuilt below to retry them
+        // A bundle missing assets that failed to download is rebuilt below to retry them. One that
+        // `cleanup()` removed since it was read is too.
         if (latestAssetBundle != null && assetLibrary.missingAssets(latestAssetBundle).isEmpty()) {
-            incrementProgress(DependencyWeights.ASSET_BUNDLE)
-            return latestAssetBundle
+            val bundle = assetLibrary.handOut(latestAssetBundle)
+            if (bundle != null) {
+                incrementProgress(DependencyWeights.ASSET_BUNDLE)
+                return bundle
+            }
         }
 
         return try {
@@ -295,11 +299,11 @@ class EditorService(
         } catch (e: Exception) {
             // The site couldn't be reached, say. The bundle on disk still loads, and the next
             // prepare retries its missing assets.
-            if (latestAssetBundle == null) throw e
+            val bundle = latestAssetBundle?.let { assetLibrary.handOut(it) } ?: throw e
 
             Log.w(TAG, "Failed to retry the asset bundle's missing assets", e)
             incrementProgress(DependencyWeights.ASSET_BUNDLE)
-            latestAssetBundle
+            bundle
         }
     }
 

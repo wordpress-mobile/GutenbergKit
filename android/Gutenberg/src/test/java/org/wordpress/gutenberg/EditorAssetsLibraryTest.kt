@@ -959,29 +959,97 @@ class EditorAssetsLibraryTest {
     // MARK: - cleanup and purge Tests
 
     @Test
-    fun `cleanup removes all bundles except the most recent`() = runBlocking {
-        val mockClient = EditorAssetsLibraryMockHTTPClient()
-        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
-
-        // Create first bundle
-        mockClient.getResponse = uniqueManifestJSON("bundle-1-${UUID.randomUUID()}").toByteArray()
-        val manifest1 = library.fetchManifest()
-        library.buildBundle(manifest1)
-
-        Thread.sleep(10)
-
-        // Create second bundle
-        mockClient.getResponse = uniqueManifestJSON("bundle-2-${UUID.randomUUID()}").toByteArray()
-        val manifest2 = library.fetchManifest()
-        library.buildBundle(manifest2)
-
-        assertEquals(2, library.readAssetBundles().size)
+    fun `cleanup removes the bundles an earlier launch left behind, except the latest`() = runBlocking {
+        val planted = plantBundles(
+            uniqueManifestJSON("bundle-1-${UUID.randomUUID()}"),
+            uniqueManifestJSON("bundle-2-${UUID.randomUUID()}"),
+            uniqueManifestJSON("bundle-3-${UUID.randomUUID()}")
+        )
+        val library = makeLibrary()
 
         library.cleanup()
 
-        val remainingBundles = library.readAssetBundles()
-        assertEquals(1, remainingBundles.size)
-        assertEquals(manifest2.checksum, remainingBundles[0].id)
+        assertEquals(listOf(planted[2].id), library.readAssetBundles().map { it.id })
+    }
+
+    @Test
+    fun `cleanup keeps a bundle handed out since launch, and purge removes it anyway`() = runBlocking {
+        val planted = plantBundles(
+            uniqueManifestJSON("bundle-1-${UUID.randomUUID()}"),
+            uniqueManifestJSON("bundle-2-${UUID.randomUUID()}")
+        )
+        val library = makeLibrary()
+        assertNotNull(library.handOut(planted[0]))
+
+        library.cleanup()
+        assertEquals(setOf(planted[0].id, planted[1].id), library.readAssetBundles().map { it.id }.toSet())
+
+        library.purge()
+        assertTrue(library.readAssetBundles().isEmpty())
+    }
+
+    @Test
+    fun `cleanup keeps a bundle built since launch`() = runBlocking {
+        val planted = plantBundles(uniqueManifestJSON("planted-${UUID.randomUUID()}"))
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        val library = makeLibrary(httpClient = mockClient)
+        val built = library.buildBundle(library.fetchManifest())
+
+        // The planted bundle is the latest, but the built one may be open in an editor
+        planted[0].copy(lastCheckedDate = java.util.Date(built.downloadDate.time + 1000)).save()
+        library.cleanup()
+
+        assertEquals(2, library.readAssetBundles().size)
+    }
+
+    @Test
+    fun `handOut returns null for a bundle no longer on disk`() = runBlocking {
+        val planted = plantBundles(uniqueManifestJSON("gone-${UUID.randomUUID()}"))
+        val library = makeLibrary()
+
+        planted[0].bundleRoot.deleteRecursively()
+
+        assertNull(library.handOut(planted[0]))
+    }
+
+    @Test
+    fun `cleanup removes a move into storage that was interrupted`() = runBlocking {
+        plantBundles(uniqueManifestJSON("planted-${UUID.randomUUID()}"))
+        val staged = File(storageRoot, "${UUID.randomUUID()}.download").apply { mkdirs() }
+        val library = makeLibrary()
+
+        library.cleanup()
+
+        assertFalse(staged.exists())
+        assertEquals(1, library.readAssetBundles().size)
+    }
+
+    /**
+     * Puts a bundle for each of [manifests] in [storageRoot], as an earlier launch would have left
+     * them. The last manifest's bundle is the latest, and none has been handed out by this process,
+     * so `cleanup()` is free to remove all but the latest.
+     */
+    private suspend fun plantBundles(vararg manifests: String): List<EditorAssetBundle> {
+        val scratchRoot = tempFolder.newFolder()
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        val library = EditorAssetsLibrary(
+            configuration = testConfiguration,
+            httpClient = mockClient,
+            storageRoot = scratchRoot,
+            tempStorageRoot = tempFolder.newFolder()
+        )
+        storageRoot.mkdirs()
+
+        return manifests.map { manifest ->
+            mockClient.getResponse = manifest.toByteArray()
+            val bundle = library.buildBundle(library.fetchManifest())
+            val destination = File(storageRoot, bundle.bundleRoot.name)
+            assertTrue(bundle.bundleRoot.renameTo(destination))
+            // Distinct dates keep the order of `manifests`
+            Thread.sleep(2)
+            EditorAssetBundle.fromFile(File(destination, "manifest.json"))
+        }
     }
 
     @Test

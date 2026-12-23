@@ -46,6 +46,20 @@ class EditorAssetsLibrary(
 
         // The longest file or directory name ext4 and f2fs allow
         private const val MAX_NAME_BYTES = 255
+
+        /**
+         * Guards every change to storage, and [handedOut]. Every service creates its own library,
+         * so this is shared across all of them.
+         */
+        private val storageLock = Any()
+
+        /**
+         * The directory of every bundle this process has handed to a caller. An editor, or
+         * dependencies a host is holding, may still be reading one, so `cleanup()` keeps them.
+         */
+        private val handedOut = mutableSetOf<String>()
+
+        private fun storageKey(bundleRoot: File): String = bundleRoot.absoluteFile.normalize().path
     }
 
     init {
@@ -188,7 +202,7 @@ class EditorAssetsLibrary(
 
         if (existingBundle != null && pending.isEmpty()) {
             progress?.invoke(EditorProgress(completed = 1, total = 1))
-            return@withContext existingBundle
+            return@withContext handOut(existingBundle) ?: existingBundle
         }
 
         val tempDirectory = File(tempStorageRoot, UUID.randomUUID().toString())
@@ -206,7 +220,7 @@ class EditorAssetsLibrary(
         if (existingBundle != null) {
             publishAssets(downloaded, from = bundle, into = existingBundle)
             bundle.bundleRoot.deleteRecursively()
-            return@withContext existingBundle
+            return@withContext handOut(existingBundle) ?: existingBundle
         }
 
         // Saving it would make it the latest bundle, and `cleanup()` would remove the others
@@ -403,11 +417,14 @@ class EditorAssetsLibrary(
     /**
      * Cleans up outdated library entries for this site.
      *
-     * This method removes all asset bundles except the most recent one, freeing disk space
-     * while ensuring the editor can still load quickly with cached assets.
+     * This method removes all asset bundles except the latest one, freeing disk space while
+     * ensuring the editor can still load quickly with cached assets. It also keeps any bundle
+     * handed out since the app launched: an open editor, or dependencies the host is still
+     * holding, may be reading it. A cleanup after the next launch removes those.
      */
-    fun cleanup() {
+    fun cleanup(): Unit = synchronized(storageLock) {
         val bundles = readAssetBundles().drop(1)
+            .filter { storageKey(it.bundleRoot) !in handedOut }
 
         for (bundle in bundles) {
             try {
@@ -416,6 +433,11 @@ class EditorAssetsLibrary(
                 Log.w(TAG, "Failed to remove bundle: ${bundle.id}", e)
             }
         }
+
+        // Left by a move into storage that was interrupted. Moves hold the lock, so none is
+        // in progress.
+        storageRoot.listFiles { file -> file.isDirectory && file.name.endsWith(".download") }
+            ?.forEach { it.deleteRecursively() }
     }
 
     /**
@@ -424,13 +446,24 @@ class EditorAssetsLibrary(
      * This method removes all asset bundles, requiring assets to be re-downloaded
      * before the editor can be used again. Use sparingly.
      */
-    fun purge() {
-        if (!storageRoot.exists()) {
-            return
+    fun purge(): Unit = synchronized(storageLock) {
+        if (storageRoot.exists()) {
+            storageRoot.deleteRecursively()
+            storageRoot.mkdirs()
         }
+    }
 
-        storageRoot.deleteRecursively()
-        storageRoot.mkdirs()
+    /**
+     * Records that [bundle] is being handed to a caller, so that `cleanup()` keeps it. Returns
+     * `null` if it's no longer on disk.
+     */
+    fun handOut(bundle: EditorAssetBundle): EditorAssetBundle? = synchronized(storageLock) {
+        if (isCompleteBundle(bundle.bundleRoot)) {
+            handedOut.add(storageKey(bundle.bundleRoot))
+            bundle
+        } else {
+            null
+        }
     }
 
     // MARK: - File Path Helpers
@@ -440,9 +473,10 @@ class EditorAssetsLibrary(
      * no bundle or the whole of it.
      *
      * The directory is the manifest's checksum, or `<checksum>-<UUID>` if that's taken: a bundle
-     * on disk is never overwritten, because an editor may be reading it.
+     * on disk is never overwritten, because an editor may be reading it. The bundle is marked as
+     * handed out in the same step, so `cleanup()` can't remove it first.
      */
-    private fun place(bundle: EditorAssetBundle): EditorAssetBundle {
+    private fun place(bundle: EditorAssetBundle): EditorAssetBundle = synchronized(storageLock) {
         require(bundle.id.isNotEmpty()) { "Bundle must have a valid ID" }
         storageRoot.mkdirs()
 
@@ -466,6 +500,7 @@ class EditorAssetsLibrary(
             }
         }
 
-        return EditorAssetBundle.fromFile(File(destination, MANIFEST_FILENAME))
+        handedOut.add(storageKey(destination))
+        EditorAssetBundle.fromFile(File(destination, MANIFEST_FILENAME))
     }
 }
