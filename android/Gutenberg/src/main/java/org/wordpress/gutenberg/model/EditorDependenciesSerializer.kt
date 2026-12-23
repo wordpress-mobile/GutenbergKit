@@ -60,7 +60,8 @@ object EditorDependenciesSerializer {
             editorSettings = dependencies.editorSettings,
             assetBundleRaw = EditorAssetBundle.RawAssetBundle(
                 manifest = dependencies.assetBundle.manifest,
-                downloadDate = dependencies.assetBundle.downloadDate
+                downloadDate = dependencies.assetBundle.downloadDate,
+                lastCheckedDate = dependencies.assetBundle.lastCheckedDate
             ),
             assetBundleRootPath = dependencies.assetBundle.bundleRoot.absolutePath,
             preloadList = dependencies.preloadList

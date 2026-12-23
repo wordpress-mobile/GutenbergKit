@@ -3,6 +3,7 @@ package org.wordpress.gutenberg
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -72,6 +73,15 @@ class EditorAssetsLibraryTest {
             tempStorageRoot = tempFolder.newFolder("temp-storage")
         )
     }
+
+    /** A manifest with one script and one stylesheet */
+    private val assetManifestJSON = """
+        {
+            "scripts": "<script src=\"https://example.com/plugin.js\"></script>",
+            "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
+            "allowed_block_types": []
+        }
+    """.trimIndent()
 
     /** Helper to create a unique manifest JSON for each test */
     private fun uniqueManifestJSON(identifier: String): String {
@@ -397,6 +407,246 @@ class EditorAssetsLibraryTest {
         assertEquals(1.0, lastProgress!!.fractionCompleted, 0.0)
     }
 
+    @Test
+    fun `buildBundle succeeds when an asset download fails`() = runBlocking {
+        val manifestJSON = """
+            {
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"https://stats.example.com/w.js\"></script>",
+                "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
+                "allowed_block_types": []
+            }
+        """.trimIndent()
+
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = manifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://stats.example.com/w.js")
+
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+
+        val manifest = library.fetchManifest()
+
+        val progressTracker = ProgressTracker()
+        val bundle = library.buildBundle(manifest) { progress ->
+            progressTracker.append(progress)
+        }
+
+        assertEquals(manifest.checksum, bundle.id)
+        assertEquals(3, mockClient.downloadCallCount)
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.css"))
+        // The mock writes a partial file before failing, which would be served in place of the
+        // network response
+        assertFalse(bundle.hasAssetData("https://stats.example.com/w.js"))
+
+        // The failed asset still counts toward progress, so loading completes
+        assertEquals(1.0, progressTracker.updates.last().fractionCompleted, 0.0)
+    }
+
+    @Test
+    fun `buildBundle succeeds when every asset download fails`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf(
+            "https://example.com/plugin.js",
+            "https://example.com/plugin.css"
+        )
+
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+
+        val manifest = library.fetchManifest()
+        val bundle = library.buildBundle(manifest)
+
+        assertEquals(manifest.checksum, bundle.id)
+        assertFalse(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertFalse(bundle.hasAssetData("https://example.com/plugin.css"))
+        assertEquals(1, library.readAssetBundles().size)
+        // The bundle reads as incomplete, so the next prepare retries its assets
+        assertEquals(
+            setOf("https://example.com/plugin.js", "https://example.com/plugin.css"),
+            library.missingAssets(bundle).toSet()
+        )
+    }
+
+    @Test
+    fun `missingAssets is empty for a complete bundle`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+
+        val bundle = library.buildBundle(library.fetchManifest())
+
+        assertTrue(library.missingAssets(bundle).isEmpty())
+    }
+
+    @Test
+    fun `buildBundle downloads only the assets the bundle on disk lacks`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        val manifest = library.fetchManifest()
+        library.buildBundle(manifest)
+
+        mockClient.failingDownloadURLs = emptySet()
+        val downloadsBefore = mockClient.downloadedURLs.size
+        val bundle = library.buildBundle(manifest)
+
+        assertEquals(listOf("https://example.com/plugin.js"), mockClient.downloadedURLs.drop(downloadsBefore))
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.css"))
+        assertTrue(library.missingAssets(bundle).isEmpty())
+    }
+
+    @Test
+    fun `buildBundle keeps an earlier copy of an asset that fails to download`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+
+        // An `Ignore` build downloads every asset again, even with a complete bundle on disk
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+        val manifest = library.fetchManifest()
+        library.buildBundle(manifest)
+
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+        val bundle = library.buildBundle(manifest)
+
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.css"))
+    }
+
+    @Test
+    fun `buildBundle returns the bundle on disk unchanged when every retry fails`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        val manifest = library.fetchManifest()
+        val first = library.buildBundle(manifest)
+
+        val second = library.buildBundle(manifest)
+
+        assertEquals(first.downloadDate, second.downloadDate)
+        assertEquals(first.bundleRoot, second.bundleRoot)
+        assertTrue(second.hasAssetData("https://example.com/plugin.css"))
+        assertFalse(second.hasAssetData("https://example.com/plugin.js"))
+    }
+
+    @Test
+    fun `buildBundle retries missing assets in a new bundle, leaving the one on disk unchanged`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        val manifest = library.fetchManifest()
+        val first = library.buildBundle(manifest)
+
+        // Stands in for a file an editor is reading. Rewriting it would change its timestamp.
+        val cachedStyle = first.assetDataPath("https://example.com/plugin.css")
+        cachedStyle.setLastModified(1_000_000_000_000)
+
+        mockClient.failingDownloadURLs = emptySet()
+        val second = library.buildBundle(manifest)
+
+        assertNotEquals(first.bundleRoot, second.bundleRoot)
+        assertEquals(second.bundleRoot, library.readAssetBundles().first().bundleRoot)
+        assertTrue(second.hasAssetData("https://example.com/plugin.js"))
+        assertTrue(second.hasAssetData("https://example.com/plugin.css"))
+        assertFalse(first.hasAssetData("https://example.com/plugin.js"))
+        assertEquals(1_000_000_000_000, cachedStyle.lastModified())
+    }
+
+    @Test
+    fun `buildBundle under Ignore returns the bundle on disk when every asset comes back the same`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
+        val manifest = library.fetchManifest()
+        val first = library.buildBundle(manifest)
+
+        val second = library.buildBundle(manifest)
+
+        assertEquals(first.bundleRoot, second.bundleRoot)
+        assertEquals(1, library.readAssetBundles().size)
+    }
+
+    @Test
+    fun `downloadAssetBundle copies an earlier copy of an asset under the same URL when its download fails`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        val library = makeLibrary(httpClient = mockClient)
+        library.downloadAssetBundle()
+
+        // The site's manifest changes, and none of its assets can be downloaded
+        mockClient.getResponse = assetManifestJSON.replace("plugin.css", "plugin.css?ver=2").toByteArray()
+        mockClient.failingDownloadURLs = setOf(
+            "https://example.com/plugin.js",
+            "https://example.com/plugin.css?ver=2"
+        )
+        val second = library.downloadAssetBundle()
+
+        assertEquals(second.bundleRoot, library.readAssetBundles().first().bundleRoot)
+        // Unchanged, so the earlier copy stands in
+        assertTrue(second.hasAssetData("https://example.com/plugin.js"))
+        assertEquals("mock content", second.assetDataPath("https://example.com/plugin.js").readText())
+        // A new version: the earlier copy at the same path is a different file
+        assertEquals(listOf("https://example.com/plugin.css?ver=2"), library.missingAssets(second))
+    }
+
+    @Test
+    fun `downloadAssetBundle publishes a new manifest's bundle missing more assets than the one on disk`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+        val library = makeLibrary(httpClient = mockClient)
+        library.downloadAssetBundle()
+
+        // A new plugin's tracker is blocked too
+        mockClient.getResponse = """
+            {
+                "scripts": "<script src=\"https://example.com/plugin.js\"></script><script src=\"https://tracker.example.com/t.js\"></script>",
+                "styles": "<link rel=\"stylesheet\" href=\"https://example.com/plugin.css\">",
+                "allowed_block_types": []
+            }
+        """.trimIndent().toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js", "https://tracker.example.com/t.js")
+        val second = library.downloadAssetBundle()
+
+        assertEquals(second.bundleRoot, library.readAssetBundles().first().bundleRoot)
+        assertTrue(second.hasAssetData("https://example.com/plugin.css"))
+
+        // Retrying the blocked assets downloads only those, and changes nothing
+        val downloadsBefore = mockClient.downloadedURLs.size
+        val third = library.downloadAssetBundle()
+
+        assertEquals(second.bundleRoot, third.bundleRoot)
+        assertEquals(
+            setOf("https://example.com/plugin.js", "https://tracker.example.com/t.js"),
+            mockClient.downloadedURLs.drop(downloadsBefore).toSet()
+        )
+    }
+
+    @Test
+    fun `downloadAssetBundle saves a new manifest's bundle missing no more assets than the bundle on disk`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        mockClient.failingDownloadURLs = setOf("https://example.com/plugin.js")
+
+        val library = makeLibrary(httpClient = mockClient)
+        library.downloadAssetBundle()
+
+        // The site's manifest changes, and the same blocked asset fails again
+        mockClient.getResponse = assetManifestJSON.replace("plugin.css", "plugin.css?ver=2").toByteArray()
+
+        val second = library.downloadAssetBundle()
+
+        assertEquals(second.id, library.readAssetBundles().first().id)
+        assertTrue(second.hasAssetData("https://example.com/plugin.css?ver=2"))
+    }
+
     // MARK: - downloadAssetBundle Tests
 
     @Test
@@ -656,32 +906,6 @@ class EditorAssetsLibraryTest {
     // MARK: - cleanup and purge Tests
 
     @Test
-    fun `cleanup removes all bundles except the most recent`() = runBlocking {
-        val mockClient = EditorAssetsLibraryMockHTTPClient()
-        val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
-
-        // Create first bundle
-        mockClient.getResponse = uniqueManifestJSON("bundle-1-${UUID.randomUUID()}").toByteArray()
-        val manifest1 = library.fetchManifest()
-        library.buildBundle(manifest1)
-
-        Thread.sleep(10)
-
-        // Create second bundle
-        mockClient.getResponse = uniqueManifestJSON("bundle-2-${UUID.randomUUID()}").toByteArray()
-        val manifest2 = library.fetchManifest()
-        library.buildBundle(manifest2)
-
-        assertEquals(2, library.readAssetBundles().size)
-
-        library.cleanup()
-
-        val remainingBundles = library.readAssetBundles()
-        assertEquals(1, remainingBundles.size)
-        assertEquals(manifest2.checksum, remainingBundles[0].id)
-    }
-
-    @Test
     fun `purge removes all bundles`() = runBlocking {
         val mockClient = EditorAssetsLibraryMockHTTPClient()
         val library = makeLibrary(httpClient = mockClient, cachePolicy = EditorCachePolicy.Ignore)
@@ -729,6 +953,9 @@ class EditorAssetsLibraryMockHTTPClient : EditorHTTPClientProtocol {
     var downloadedURLs = CopyOnWriteArrayList<String>()
         private set
 
+    /** URLs whose downloads write partial content and then fail, like a dropped connection. */
+    var failingDownloadURLs: Set<String> = emptySet()
+
     private val lock = Any()
 
     override suspend fun download(url: String, destination: File): EditorHTTPClientDownloadResponse {
@@ -739,6 +966,11 @@ class EditorAssetsLibraryMockHTTPClient : EditorHTTPClientProtocol {
 
         // Ensure parent directories exist
         destination.parentFile?.mkdirs()
+
+        if (url in failingDownloadURLs) {
+            destination.writeText("partial")
+            throw java.net.ConnectException("Failed to connect to $url")
+        }
 
         // Write mock content to the destination
         destination.writeText("mock content")

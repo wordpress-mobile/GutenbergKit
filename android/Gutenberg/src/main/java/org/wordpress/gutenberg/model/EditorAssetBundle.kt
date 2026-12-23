@@ -35,8 +35,20 @@ data class EditorAssetBundle(
     /** When this bundle was downloaded from the server. */
     val downloadDate: Date,
     /** The root directory where this bundle's assets are stored. */
-    val bundleRoot: File
+    val bundleRoot: File,
+    /**
+     * When the site's manifest last matched this bundle, or `null` if that hasn't been recorded
+     * since it was downloaded.
+     */
+    val lastCheckedDate: Date? = null
 ) {
+    /**
+     * When the site's manifest last matched this bundle. The latest bundle is the one with the most
+     * recent date, not the newest download: a site can go back to an earlier manifest.
+     */
+    val lastMatchedDate: Date
+        get() = lastCheckedDate ?: downloadDate
+
     /**
      * A unique identifier for this bundle based on its manifest content.
      *
@@ -58,18 +70,21 @@ data class EditorAssetBundle(
     @Serializable
     data class RawAssetBundle(
         val manifest: LocalEditorAssetManifest,
-        val downloadDate: Long // Unix timestamp in milliseconds
+        val downloadDate: Long, // Unix timestamp in milliseconds
+        val lastCheckedDate: Long? = null // Absent from bundles stored by earlier versions
     ) {
-        constructor(manifest: LocalEditorAssetManifest, downloadDate: Date) : this(
+        constructor(manifest: LocalEditorAssetManifest, downloadDate: Date, lastCheckedDate: Date? = null) : this(
             manifest = manifest,
-            downloadDate = downloadDate.time
+            downloadDate = downloadDate.time,
+            lastCheckedDate = lastCheckedDate?.time
         )
 
         fun toEditorAssetBundle(bundleRoot: File): EditorAssetBundle {
             return EditorAssetBundle(
                 manifest = manifest,
                 downloadDate = Date(downloadDate),
-                bundleRoot = bundleRoot
+                bundleRoot = bundleRoot,
+                lastCheckedDate = lastCheckedDate?.let { Date(it) }
             )
         }
     }
@@ -213,12 +228,18 @@ data class EditorAssetBundle(
      * Call this after downloading all assets to persist the bundle for future sessions.
      */
     fun save() {
-        val rawBundle = RawAssetBundle(manifest = manifest, downloadDate = downloadDate)
         val file = File(bundleRoot, MANIFEST_FILENAME)
-        val data = json.encodeToString(rawBundle)
+        val data = manifestData()
         file.writeText(data)
         Log.d(TAG, "Wrote asset bundle manifest: file=${file.absolutePath}, size=${data.length} bytes")
     }
+
+    /**
+     * The bundle's metadata as [save] writes it to `manifest.json`.
+     */
+    fun manifestData(): String = json.encodeToString(
+        RawAssetBundle(manifest = manifest, downloadDate = downloadDate, lastCheckedDate = lastCheckedDate)
+    )
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
