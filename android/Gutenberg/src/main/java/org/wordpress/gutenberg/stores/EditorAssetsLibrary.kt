@@ -42,6 +42,7 @@ class EditorAssetsLibrary(
     companion object {
         private const val TAG = "EditorAssetsLibrary"
         private const val MANIFEST_FILENAME = "manifest.json"
+        private const val EDITOR_REPRESENTATION_FILENAME = "editor-representation.json"
         private val SUPPORTED_EXTENSIONS = listOf(".js", ".css", ".js.map")
 
         // The longest file or directory name ext4 and f2fs allow
@@ -100,7 +101,13 @@ class EditorAssetsLibrary(
     /**
      * The downloaded asset bundles for a given `EditorConfiguration`. Ordered newest to oldest.
      */
-    fun readAssetBundles(): List<EditorAssetBundle> {
+    fun readAssetBundles(): List<EditorAssetBundle> = readAssetBundles { true }
+
+    /**
+     * The bundles in directories whose names pass [isIncluded], newest first. Filtering by name
+     * first avoids decoding every bundle's manifest.
+     */
+    private fun readAssetBundles(isIncluded: (String) -> Boolean): List<EditorAssetBundle> {
         if (!storageRoot.exists()) {
             storageRoot.mkdirs()
         }
@@ -108,22 +115,26 @@ class EditorAssetsLibrary(
         return storageRoot.listFiles()
             ?.filter { it.isDirectory }
             ?.filter { !it.name.endsWith(".download") } // Don't include bundles being downloaded
+            ?.filter { isIncluded(it.name) }
+            ?.filter { isCompleteBundle(it) }
             ?.mapNotNull { dir ->
-                val manifestFile = File(dir, MANIFEST_FILENAME)
-                if (manifestFile.exists()) {
-                    try {
-                        EditorAssetBundle.fromFile(manifestFile)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to load bundle from ${dir.name}", e)
-                        null
-                    }
-                } else {
+                try {
+                    EditorAssetBundle.fromFile(File(dir, MANIFEST_FILENAME))
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to load bundle from ${dir.name}", e)
                     null
                 }
             }
             ?.sortedByDescending { it.downloadDate }
             ?: emptyList()
     }
+
+    /**
+     * Whether [dir] holds a whole bundle. Bundles are moved into storage complete, but one copied
+     * in by an earlier version can be missing its editor representation.
+     */
+    private fun isCompleteBundle(dir: File): Boolean =
+        File(dir, MANIFEST_FILENAME).exists() && File(dir, EDITOR_REPRESENTATION_FILENAME).exists()
 
     /**
      * Fetches the latest manifest from the server and downloads all of its resources, caching them on-disk.
@@ -141,27 +152,19 @@ class EditorAssetsLibrary(
     }
 
     /**
-     * Checks whether a bundle with the given manifest checksum exists on disk.
+     * Checks whether a complete bundle with the given manifest checksum exists on disk.
      */
-    fun hasBundle(checksum: String): Boolean {
-        return bundleRoot(checksum).isDirectory
-    }
+    fun hasBundle(checksum: String): Boolean = existingBundle(checksum) != null
 
     /**
      * Retrieves an existing bundle from disk if one exists for the given manifest checksum.
+     *
+     * A manifest can have more than one bundle on disk. This returns the newest.
      */
-    fun existingBundle(checksum: String): EditorAssetBundle? {
-        if (!hasBundle(checksum)) {
-            return null
-        }
-
-        return try {
-            EditorAssetBundle.fromFile(bundleManifestPath(checksum))
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to load existing bundle for checksum: $checksum", e)
-            null
-        }
-    }
+    fun existingBundle(checksum: String): EditorAssetBundle? =
+        // A bundle's directory is its manifest's checksum, optionally followed by `-<UUID>`
+        readAssetBundles { it == checksum || it.startsWith("$checksum-") }
+            .firstOrNull { it.id == checksum }
 
     // MARK: - Individual Asset Handling
 
@@ -241,8 +244,7 @@ class EditorAssetsLibrary(
         )
         bundle.setEditorRepresentation(editorRepresentation)
 
-        // Move bundle to final location
-        copyBundle(bundle, bundleRoot(bundle))
+        place(bundle)
     }
 
     /**
@@ -422,7 +424,7 @@ class EditorAssetsLibrary(
 
         for (bundle in bundles) {
             try {
-                bundleRoot(bundle).deleteRecursively()
+                bundle.bundleRoot.deleteRecursively()
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to remove bundle: ${bundle.id}", e)
             }
@@ -446,31 +448,36 @@ class EditorAssetsLibrary(
 
     // MARK: - File Path Helpers
 
-    private fun bundleRoot(bundle: EditorAssetBundle): File {
-        require(bundle.id.isNotEmpty()) { "Bundle must have a valid ID" }
-        return bundleRoot(bundle.id)
-    }
-
-    private fun bundleRoot(checksum: String): File {
-        return File(storageRoot, checksum)
-    }
-
-    private fun bundleManifestPath(checksum: String): File {
-        return File(bundleRoot(checksum), MANIFEST_FILENAME)
-    }
-
     /**
-     * Copies a bundle from its temporary location to its final destination.
+     * Moves a finished [bundle] from its temporary directory into storage, so a reader sees either
+     * no bundle or the whole of it.
+     *
+     * The directory is the manifest's checksum, or `<checksum>-<UUID>` if that's taken: a bundle
+     * on disk is never overwritten, because an editor may be reading it.
      */
-    private fun copyBundle(bundle: EditorAssetBundle, destination: File): EditorAssetBundle {
+    private fun place(bundle: EditorAssetBundle): EditorAssetBundle {
+        require(bundle.id.isNotEmpty()) { "Bundle must have a valid ID" }
+        storageRoot.mkdirs()
+
+        var destination = File(storageRoot, bundle.id)
         if (destination.exists()) {
-            destination.deleteRecursively()
+            destination = File(storageRoot, "${bundle.id}-${UUID.randomUUID()}")
         }
 
-        bundle.bundleRoot.copyRecursively(destination, overwrite = true)
-
-        // Clean up temp directory
-        bundle.bundleRoot.deleteRecursively()
+        if (!bundle.bundleRoot.renameTo(destination)) {
+            // The temporary directory is on another file system. Copy the bundle beside its
+            // destination first, so the final rename is still atomic.
+            val staged = File(storageRoot, "${UUID.randomUUID()}.download")
+            try {
+                bundle.bundleRoot.copyRecursively(staged)
+                if (!staged.renameTo(destination)) {
+                    throw IOException("Failed to move asset bundle ${bundle.id} into storage")
+                }
+            } finally {
+                staged.deleteRecursively()
+                bundle.bundleRoot.deleteRecursively()
+            }
+        }
 
         return EditorAssetBundle.fromFile(File(destination, MANIFEST_FILENAME))
     }

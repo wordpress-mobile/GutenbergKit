@@ -318,6 +318,38 @@ class EditorAssetsLibraryTest {
         assertEquals(blockTypes, retrievedBundle.manifest.allowedBlockTypes)
     }
 
+    @Test
+    fun `readAssetBundles ignores a bundle without its editor representation`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        val library = makeLibrary(httpClient = mockClient)
+        val bundle = library.buildBundle(library.fetchManifest())
+
+        // As an earlier version's copy into storage could leave it
+        File(bundle.bundleRoot, "editor-representation.json").delete()
+
+        assertTrue(library.readAssetBundles().isEmpty())
+        assertNull(library.existingBundle(bundle.id))
+    }
+
+    @Test
+    fun `buildBundle places a bundle beside a directory already named for its manifest`() = runBlocking {
+        val mockClient = EditorAssetsLibraryMockHTTPClient()
+        mockClient.getResponse = assetManifestJSON.toByteArray()
+        val library = makeLibrary(httpClient = mockClient)
+        val manifest = library.fetchManifest()
+
+        val leftover = File(storageRoot, manifest.checksum)
+        File(leftover, "manifest.json").apply { parentFile!!.mkdirs() }.writeText("{}")
+
+        val bundle = library.buildBundle(manifest)
+
+        assertTrue(bundle.bundleRoot.name.startsWith("${manifest.checksum}-"))
+        assertEquals(bundle.bundleRoot, library.existingBundle(manifest.checksum)?.bundleRoot)
+        assertTrue(bundle.hasAssetData("https://example.com/plugin.js"))
+        assertEquals("{}", File(leftover, "manifest.json").readText())
+    }
+
     // MARK: - buildBundle Tests
 
     @Test
