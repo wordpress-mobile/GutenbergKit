@@ -601,7 +601,7 @@ class EditorAssetsLibrary(
     // MARK: - File Path Helpers
 
     /**
-     * Moves a finished [bundle] from its temporary directory into storage, so a reader sees either
+     * Puts a finished [bundle] from its temporary directory into storage, so a reader sees either
      * no bundle or the whole of it.
      *
      * The directory is the manifest's checksum, or `<checksum>-<UUID>` if that's taken: a bundle
@@ -636,19 +636,18 @@ class EditorAssetsLibrary(
             destination = File(storageRoot, "${bundle.id}-${UUID.randomUUID()}")
         }
 
-        if (!bundle.bundleRoot.renameTo(destination)) {
-            // The temporary directory is on another file system. Copy the bundle beside its
-            // destination first, so the final rename is still atomic.
-            val staged = File(storageRoot, "${UUID.randomUUID()}.download")
-            try {
-                bundle.bundleRoot.copyRecursively(staged)
-                if (!staged.renameTo(destination)) {
-                    throw IOException("Failed to move asset bundle ${bundle.id} into storage")
-                }
-            } finally {
-                staged.deleteRecursively()
-                bundle.bundleRoot.deleteRecursively()
+        // Copied beside its destination, then renamed, so the final step is atomic. Renaming the
+        // temporary directory itself would carry over its cache directory's group, so storage
+        // stats would count the bundle as cache.
+        val staged = File(storageRoot, "${UUID.randomUUID()}.download")
+        try {
+            bundle.bundleRoot.copyRecursively(staged)
+            if (!staged.renameTo(destination)) {
+                throw IOException("Failed to move asset bundle ${bundle.id} into storage")
             }
+        } finally {
+            staged.deleteRecursively()
+            bundle.bundleRoot.deleteRecursively()
         }
 
         handedOut.add(storageKey(destination))
