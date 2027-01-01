@@ -16,6 +16,7 @@ Installs fail when a patch no longer applies, locally and on CI. A patch that ap
 -   Disable `stripExperimentalSettings` in the `BlockEditorProvider` component so that the Patterns and Media inserter tabs function.
 -   Allow setting popover props for the `Inserter` component, so we can improve the mobile screen reader experience by marking it as a modal dialog.
 -   Prevent the insertion point popover from appearing on touch devices in `InserterListItem`. The popover (triggered by `onMouseEnter`) disrupts tap/click events, requiring users to tap inserter items twice before they are inserted.
+-   Shift the `BlockSwitcher`, `BlockStylesDropdown`, `BlockSettingsDropdown`, `BlockAlignmentControl`, `MediaReplaceFlow` and `DuotoneControl` popovers to keep them on screen. They open at an edge of their bottom toolbar button and otherwise run off narrow layouts, e.g., phones or the iOS editor zoomed for larger text sizes.
 -   Add `./build-module/components/inserter/media-tab/*` and `./build-module/components/inserter/hooks/*` to the package's `exports` field to allow importing internal inserter modules used by the native inserter component. Note: Creating this patch required using `--exclude='^$'` due to a [patch-package limitation](https://github.com/ds300/patch-package/issues/250).
 
 ### `@wordpress/env`

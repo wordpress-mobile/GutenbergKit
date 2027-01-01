@@ -3,6 +3,9 @@
 $baseline-interactive-font-size: 17px;
 // Space reserved for the fixed toolbar overlaying the bottom of the viewport.
 $toolbar-height: 56px;
+// The viewport, less a popover's 1px shift padding on each side, so toolbar
+// popovers fit the zoomed iOS editor's narrowest layouts.
+$popover-max-width: calc(100vw - 2px);
 
 // Reasonable defaults used when theme styles are unavailable
 :root {
@@ -252,7 +255,52 @@ body.gutenberg-kit:not(.is-ios) .block-editor-block-list__layout::selection {
 	/* FIXME: workaround for popover layout – should be fixed differentyl */
 	.components-popover.block-editor-block-switcher__popover
 		.components-popover__content {
-		min-width: 274px !important;
+		min-width: min(274px, $popover-max-width) !important;
+	}
+
+	// Cap the options menu and let long labels, e.g., "Select parent block
+	// (Accordion)", wrap. The minimum keeps them on one line where it fits.
+	.block-editor-block-settings-menu__popover .components-popover__content {
+		min-width: min(320px, $popover-max-width);
+		max-width: $popover-max-width;
+
+		.components-menu-item__item {
+			white-space: normal;
+		}
+	}
+
+	// The image link's "Enlarge on click" panel, less the popover's padding.
+	div.block-editor-url-popover__expand-on-click {
+		min-width: min(350px, calc(#{$popover-max-width} - 16px));
+		white-space: normal;
+	}
+
+	// The Replace popover, whose menu items and URL field are otherwise wider
+	// than the narrowest layouts.
+	.block-editor-media-replace-flow__options .components-popover__content {
+		max-width: $popover-max-width;
+
+		.components-menu-item__item {
+			min-width: 0;
+			white-space: normal;
+		}
+
+		// Less the field's padding.
+		.block-editor-media-flow__url-input .block-editor-link-control {
+			width: min(300px, calc(#{$popover-max-width} - 32px));
+		}
+	}
+
+	// The Duotone popover. Its swatches already spread across the row, so
+	// dropping their fixed gap lets them fit a narrower one.
+	.block-editor-duotone-control__popover.components-popover {
+		> .components-popover__content {
+			width: min(260px, $popover-max-width);
+		}
+
+		.components-circular-option-picker__swatches {
+			column-gap: 0;
+		}
 	}
 }
 
