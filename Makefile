@@ -390,7 +390,9 @@ test-web-unit-watch: install-web-deps ## Run JavaScript unit tests with Vitest i
 
 .PHONY: test-ios-library-simulator
 test-ios-library-simulator: build ## Run Swift package tests in the iOS Simulator (xcodebuild)
-	$(call XCODEBUILD_CMD, test, GutenbergKit-Package)
+# When a test bundle fails to launch, collecting diagnostics from the stuck
+# simulator times out after 10 minutes, so skip it and fail right away.
+	$(call XCODEBUILD_CMD, test, GutenbergKit-Package, -collect-test-diagnostics never)
 
 .PHONY: test-ios-library-host
 test-ios-library-host: build ## Run Swift package tests on the host platform (swift test)
